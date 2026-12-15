@@ -139,6 +139,7 @@ function evaluate(it) {
 }
 
 function channelFor(it) {
+  if (it.ats) return 'Сайт компанії (' + it.ats + ')';
   if (it.source === 'LinkedIn') return 'LinkedIn (Easy Apply або сайт компанії)';
   if (it.source === 'Djinni' && it.eval.years <= 3) return 'Djinni';
   return it.source === 'Djinni' ? 'LinkedIn/сайт (Djinni блокує ' + it.eval.years + ' р.)' : 'DOU';

@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const h16 = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const path = require('path');
+const { fetchCompany } = require('./ats');
 const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, coverLetter, rateFor } = require('./lib');
 
 const STATE = path.join(__dirname, '..', 'state');
@@ -71,11 +72,32 @@ async function main() {
     catch (e) { feedErrors++; console.warn('Feed failed:', e.message); }
   }
 
+  // Кар'єрні сторінки компаній (ATS): раз на ~55 хв
+  const ATS_LAST = path.join(STATE, 'ats_last.txt');
+  const companies = readJson(path.join(__dirname, 'companies.json'), []);
+  if (companies.length && Date.now() - Number(readText(ATS_LAST) || 0) > 55 * 60e3) {
+    fs.writeFileSync(ATS_LAST, String(Date.now()) + '\n');
+    let n = 0;
+    for (const c of companies) {
+      try { const got = await fetchCompany(c); n += got.length; items.push(...got); }
+      catch (e) { console.warn(`ATS ${c.name} (${c.ats}:${c.slug}) failed: ${e.message}`); }
+      await new Promise(r => setTimeout(r, 300));
+    }
+    console.log(`ATS: ${companies.length} companies, ${n} jobs`);
+  }
+
   const cutoff = Date.now() - CONFIG.MAX_AGE_DAYS * 864e5;
   const fresh = [], others = [];
   for (const it of items) {
     if (seen[it.id]) continue;
     seen[it.id] = Date.now();
+    // кар'єрні сторінки глобальних компаній: лише remote/Україна/Європа, без US/UK-only
+    if (it.ats && it.location) {
+      const loc = it.location.toLowerCase();
+      const okLoc = /ukrain|україн|kyiv|київ|lviv|львів|anywhere|europe|emea|cee|worldwide|global/.test(loc);
+      const foreign = /united states|\bus\b|usa|canada|united kingdom|\buk\b|germany|france|spain|india|brazil|mexico|new york|san francisco|california|texas|london/.test(loc);
+      if (!okLoc && (foreign || !/remote/.test(loc))) continue;
+    }
     if (it.date && it.date.getTime() < cutoff) continue;
     const r = evaluate(it);
     console.log(r.ok ? `  ${r.score}\t${it.title} | ${it.company}` : `  x ${r.reject}\t${it.title}`);
@@ -108,7 +130,7 @@ async function main() {
     for (const it of others) {
       msgs.push({
         text: `▫️ <b>${esc(it.title)}</b>` + (it.company ? `\n${esc(it.company)}` : '') + (it.location ? `, ${esc(it.location)}` : '') +
-          `\n<i>${esc(it.note)}</i> · ${esc(it.source)}`,
+          `\n<i>${esc(it.note)}</i> · ${esc(it.ats ? "сайт компанії" : it.source)}`,
         reply_markup: { inline_keyboard: [[{ text: 'Відкрити', url: it.link }]] }
       });
     }
