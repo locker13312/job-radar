@@ -35,7 +35,9 @@ test('parses salary ranges', () => {
 });
 
 test('rejects Senior, 5+ years, non-QA, relocation and low pay', () => {
-  assert.equal(evaluate(job({ title: 'Senior QA' })).reject, 'рівень');
+  assert.equal(evaluate(job({ title: 'Senior QA' })).reject, 'Senior');
+  assert.equal(evaluate(job({ title: 'Junior QA' })).reject, 'Junior');
+  assert.equal(evaluate(job({ title: 'QA Lead' })).reject, 'Lead');
   assert.equal(evaluate(job({ text: '5+ years' })).reject, '5+ р.');
   assert.equal(evaluate(job({ title: 'Frontend Developer' })).reject, 'не QA');
   assert.equal(evaluate(job({ location: 'Львів', text: 'office only, relocation' })).reject, 'локація');
@@ -69,5 +71,21 @@ test('cover letter follows vacancy language and never names agencies', () => {
 
 test('friendly reject notes', () => {
   assert.equal(friendlyNote('5+ р.'), 'хочуть 5+ років');
-  assert.equal(friendlyNote('рівень'), 'рівень не Middle');
+  assert.equal(friendlyNote('Senior'), 'Senior, вище твого рівня');
+});
+
+test('detects recruitment agencies and lowers their score', () => {
+  const { isAgency } = require('../src/lib');
+  assert.ok(isAgency('ITExpert - IT Recruitment agency'));
+  assert.ok(!isAgency('MacPaw'));
+  const direct = evaluate(job({ text: 'Playwright' })).score;
+  const agency = evaluate(job({ company: 'Talent Agency', text: 'Playwright' })).score;
+  assert.ok(agency < direct);
+});
+
+test('same post in different cities has one dedup key', () => {
+  const { dupKey } = require('../src/common');
+  const a = dupKey({ title: 'Senior Performance Test Engineer ID104906', company: 'AgileEngine', location: 'Kyiv' });
+  const b = dupKey({ title: 'Senior  Performance Test Engineer ID104906', company: 'AgileEngine', location: 'Odesa' });
+  assert.equal(a, b);
 });

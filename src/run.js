@@ -1,42 +1,16 @@
-// Job Radar: щогодини тягне RSS DOU/Djinni, фільтрує, шле нове в Telegram.
-// Стан (бачені вакансії, знахідки) зберігається в state/ і комітиться назад у репо.
+// Job Radar: тягне вакансії з DOU, Djinni, LinkedIn і сайтів компаній, оцінює і шле в Telegram.
+// Сильні збіги (бал 5+) приходять одразу окремими картками, решта — дайджестом раз на годину.
+// Стан (бачені вакансії, картки, черга дайджесту) зберігається в state/ і комітиться в репо.
 const fs = require('fs');
-const crypto = require('crypto');
-const h16 = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const path = require('path');
 const { fetchCompany } = require('./ats');
-const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, coverLetter, rateFor, friendlyNote } = require('./lib');
+const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
+const { flushQueue } = require('./sheet');
+const { STATE, P, h16, readJson, readText, writeJson, esc, tg, chatId, dupKey, saveCard } = require('./common');
 
-const STATE = path.join(__dirname, '..', 'state');
-const SEEN = path.join(STATE, 'seen.json');
-const FOUND = path.join(STATE, 'found.jsonl');
-const CHAT = path.join(STATE, 'chat_id.txt');
-const BLOCKED = path.join(STATE, 'blocked_companies.txt');
-const TOKEN = process.env.TELEGRAM_TOKEN;
 const DRY = process.argv.includes('--dry');
-
-const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
-const readText = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
-
-async function tg(method, body) {
-  if (!TOKEN) throw new Error('TELEGRAM_TOKEN secret is missing');
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-    method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {})
-  });
-  const j = await r.json();
-  if (!j.ok) throw new Error(`Telegram ${method}: ${j.description}`);
-  return j.result;
-}
-
-async function chatId() {
-  if (process.env.TELEGRAM_CHAT_ID) return process.env.TELEGRAM_CHAT_ID;
-  const saved = readText(CHAT);
-  if (saved) return saved;
-  const upd = (await tg('getUpdates', {})).filter(u => u.message).pop();
-  if (!upd) return null;
-  fs.writeFileSync(CHAT, String(upd.message.chat.id) + '\n');
-  return String(upd.message.chat.id);
-}
+const DIGEST_EVERY_MIN = 55;
+const DIGEST_MAX = 15;
 
 async function fetchFeed(f) {
   const ua = f.type === 'linkedin'
@@ -50,8 +24,8 @@ async function fetchFeed(f) {
 
 async function main() {
   fs.mkdirSync(STATE, { recursive: true });
-  const seen = readJson(SEEN, {});
-    const blocked = readText(BLOCKED).toLowerCase().split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+  const seen = readJson(P.seen, {});
+  const blocked = readText(P.blocked).toLowerCase().split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
 
   const items = [];
   let feedErrors = 0;
@@ -89,8 +63,9 @@ async function main() {
   const cutoff = Date.now() - CONFIG.MAX_AGE_DAYS * 864e5;
   const fresh = [], others = [];
   for (const it of items) {
-    if (seen[it.id]) continue;
-    seen[it.id] = Date.now();
+    const dk = dupKey(it);
+    if (seen[it.id] || seen[dk]) continue;
+    seen[it.id] = seen[dk] = Date.now();
     // кар'єрні сторінки глобальних компаній: лише remote/Україна/Європа, без US/UK-only
     if (it.ats && it.location) {
       const loc = it.location.toLowerCase();
@@ -107,7 +82,12 @@ async function main() {
     const keys = [co, words[0], words.slice(0, 2).join(' ')].filter(Boolean);
     const tracked = !!co && (blocked.some(b => co.includes(b)) || keys.some(k => blocked.includes(h16(k))));
     if (r.ok && r.score >= CONFIG.MIN_SCORE && !tracked) { it.eval = r; fresh.push(it); }
-    else { it.note = tracked ? 'вже в трекері' : (r.ok ? 'бал ' + r.score : r.reject); others.push(it); }
+    else {
+      it.note = tracked ? 'вже в трекері' : (r.ok ? 'бал ' + r.score : r.reject);
+      if (!tracked && isAgency(it.company)) it.note += ' · агенція';
+      it.eval = r.ok ? r : null;
+      others.push(it);
+    }
   }
   fresh.sort((a, b) => b.eval.score - a.eval.score);
 
@@ -116,35 +96,50 @@ async function main() {
   const toSend = fresh;
   console.log(`new: ${fresh.length + others.length}, matches: ${fresh.length}`);
 
-  if (!DRY && (fresh.length || others.length)) {
-    const chat = await chatId();
-    if (!chat) { console.warn('No chat yet: the user must send /start to the bot.'); return; }
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const msgs = [];
+  const cards = readJson(P.cards, {});
+  for (const k of Object.keys(cards)) if (cards[k].t < Date.now() - 21 * 864e5) delete cards[k];
+  const pending = readJson(P.pending, []);
+  for (const it of others) {
+    const cid = saveCard(cards, it, it.eval ? { rate: rateFor(it), channel: channelFor(it), why: 'бот, бал ' + it.eval.score } : { why: '⭐ з бота: ' + friendlyNote(it.note) });
+    pending.push({ cid, title: it.title, company: it.company || '', location: it.location || '', link: it.link, note: friendlyNote(it.note), src: it.ats ? 'сайт компанії' : it.source });
+  }
+
+  const chat = chatId();
+  if (!DRY && !chat) console.warn('No chat yet: the user must send /start to the bot.');
+  if (!DRY && chat) {
+    // 1) сильні збіги — одразу, кожен окремо
     for (const it of fresh) {
-      msgs.push({
+      const cid = saveCard(cards, it, { rate: rateFor(it), channel: channelFor(it), why: 'бот, бал ' + it.eval.score + ': ' + it.eval.reasons.join(', '), single: true });
+      const m = await tg('sendMessage', {
+        chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true,
         text: formatMessage(it) + '\n\n✉️ <i>Супровідний лист — тапни, щоб скопіювати:</i>\n<pre>' + esc(coverLetter(it)) + '</pre>',
-        reply_markup: { inline_keyboard: [[{ text: '🚀 Подати зараз', url: it.link }]] }
+        reply_markup: { inline_keyboard: [[{ text: '🚀 Подати зараз', url: it.link }], [{ text: '⭐ В таблицю', callback_data: 's:' + cid }]] }
       });
+      cards[cid].msg = m.message_id;
     }
-    for (const it of others) {
-      const src = it.ats ? 'сайт компанії' : it.source;
-      msgs.push({
-        text: `📄 <b>${esc(it.title)}</b>` +
-          ((it.company || it.location) ? `\n🏢 ${esc([it.company, it.location].filter(Boolean).join(' · '))}` : '') +
-          `\n💬 <i>${esc(friendlyNote(it.note))}</i>`,
-        reply_markup: { inline_keyboard: [[{ text: `Відкрити на ${src}`, url: it.link }]] }
-      });
-    }
-    for (const m of msgs) {
-      const body = typeof m === 'string' ? { text: m } : m;
-      await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true, ...body });
+    // 2) решта — одним дайджестом раз на годину
+    const due = Date.now() - Number(readText(P.digestLast) || 0) > DIGEST_EVERY_MIN * 60e3;
+    if (pending.length && (due || pending.length >= DIGEST_MAX * 2)) {
+      for (let i = 0; i < pending.length; i += DIGEST_MAX) {
+        const part = pending.slice(i, i + DIGEST_MAX);
+        const head = i === 0 ? `🗂 <b>Інші нові QA-вакансії: ${pending.length}</b>\n<i>Слабші збіги. Тисни номер ⭐, щоб додати в таблицю.</i>\n` : '';
+        const body = part.map((p, j) => `\n<b>${i + j + 1}.</b> <a href="${esc(p.link)}">${esc(p.title)}</a>` +
+          (p.company ? `\n     ${esc(p.company)}${p.location ? ' · ' + esc(p.location) : ''}` : '') +
+          `\n     <i>${esc(p.note)}</i> · ${esc(p.src)}`).join('\n');
+        const kb = [];
+        part.forEach((p, j) => { if (j % 5 === 0) kb.push([]); kb[kb.length - 1].push({ text: `⭐ ${i + j + 1}`, callback_data: 's:' + p.cid }); });
+        await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: true, text: head + body, reply_markup: { inline_keyboard: kb } });
+      }
+      pending.length = 0;
+      fs.writeFileSync(P.digestLast, String(Date.now()) + '\n');
     }
   }
-  if (!DRY && feedErrors === CONFIG.FEEDS.length) {
-    const chat = await chatId();
-    if (chat) await tg('sendMessage', { chat_id: chat, text: '⚠️ Жодне джерело вакансій зараз не відповідає. Спробую наступної години.' });
+  if (!DRY && chat && feedErrors === CONFIG.FEEDS.length) {
+    await tg('sendMessage', { chat_id: chat, text: '⚠️ Жодне джерело вакансій зараз не відповідає. Спробую пізніше.' });
   }
+  writeJson(P.cards, cards);
+  writeJson(P.pending, pending);
+  if (!DRY) await flushQueue().catch(e => console.warn('flush failed:', e.message));
 
   const today = new Date().toISOString().slice(0, 10);
   const lines = toSend.map(it => JSON.stringify({
@@ -152,8 +147,8 @@ async function main() {
     link: it.link, score: it.eval.score, reasons: it.eval.reasons, years: it.eval.years,
     salary: it.eval.salary, channel: channelFor(it), rate: rateFor(it)
   }));
-  if (lines.length) fs.appendFileSync(FOUND, lines.join('\n') + '\n');
-  fs.writeFileSync(SEEN, JSON.stringify(seen));
+  if (lines.length) fs.appendFileSync(P.found, lines.join('\n') + '\n');
+  writeJson(P.seen, seen);
 }
 
 main().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

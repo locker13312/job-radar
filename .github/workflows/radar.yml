@@ -1,5 +1,5 @@
 name: job-radar
-# Бот працює "ланцюжком": один запуск крутиться ~5 год 45 хв і перевіряє вакансії кожні 5 хв
+# Бот працює "ланцюжком": один запуск крутиться ~5 год 40 хв, перевіряє вакансії кожні 5 хв, а між перевірками слухає кнопки
 # (8:00–22:00 за Києвом), а наприкінці запускає сам себе. Cron нижче лише підстраховка,
 # якщо ланцюжок колись обірветься. Репо публічне, тож хвилини Actions безкоштовні.
 on:
@@ -24,6 +24,7 @@ jobs:
       - name: Check vacancies every 5 minutes
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          SHEET_WEBHOOK: ${{ secrets.SHEET_WEBHOOK }}
           PRIVATE: ${{ github.event.repository.private }}
         run: |
           git config user.name "job-radar"
@@ -42,7 +43,8 @@ jobs:
               fi
             fi
             [ $SECONDS -lt $end ] || break
-            sleep 300
+            # між перевірками слухаємо кнопки ⭐ і лайки (миттєва реакція)
+            node src/listen.js 290 || sleep 290
           done
       - name: Start next round
         if: ${{ !cancelled() && !github.event.repository.private }}

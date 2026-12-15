@@ -28,6 +28,8 @@
 - 💰 **Яку ставку називати:** розраховується з вилки вакансії або ринкових орієнтирів.
 - ✉️ **Супровідний лист:** готовий шаблон EN/UA під тип вакансії, копіюється одним тапом.
 - 🚀 **Подача у 2 тапи:** кнопка «Подати зараз» відкриває вакансію.
+- ⭐ **Синхронізація з таблицею:** кнопка «В таблицю» (або лайк) додає вакансію в Google-таблицю трекера через Apps Script webhook.
+- 🗂 **Без спаму:** сильні збіги (5+ балів) приходять одразу, слабші — одним дайджестом раз на годину; той самий пост у різних містах приходить один раз.
 - 🧠 **Без LLM і без серверів:** чистий Node.js без залежностей, працює безкоштовно на GitHub Actions.
 
 ## 🛠 Як це працює
@@ -71,6 +73,7 @@ flowchart LR
 | Знайти ATS нових компаній | додати назву в `src/candidates.json` → Actions → **discover-ats** |
 | Аватарка й опис бота | `assets/avatar.png`, `src/setup-bot.js` → Actions → **bot-profile** |
 | Пропускати компанію | `state/blocked_companies.txt` (sha256[:16] назви) |
+| Webhook у Google-таблицю | `docs/sheet-webhook.gs` → Secret `SHEET_WEBHOOK` |
 | Зупинити бота | Actions → job-radar → **Disable workflow** |
 
 ## 🧪 Тести
@@ -96,8 +99,12 @@ src/
   lib.js          парсинг RSS/LinkedIn, бали, ставка, супровідний лист, формат повідомлень
   ats.js          адаптери кар'єрних сторінок (Greenhouse, Lever, Ashby, PeopleForce…)
   discover.js     пошук ATS для нових компаній
+  listen.js       слухає кнопки ⭐ і лайки між перевірками
+  sheet.js        запис у Google-таблицю (webhook) + черга
+  common.js       стан, Telegram API, дедуп
   setup-bot.js    аватарка й опис бота
 tests/            unit-тести парсерів і оцінки (node:test, `npm test`)
+docs/             Apps Script для таблиці
 state/            що вже бачено, знахідки, службові позначки часу
 assets/avatar.png
 ```

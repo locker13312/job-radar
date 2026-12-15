@@ -102,12 +102,26 @@ function parseSalary(text) {
   return { min: a, max: b && b >= a ? b : a };
 }
 
+function levelOf(title) {
+  if (/\b(senior|sr\.?)\b/i.test(title)) return 'Senior';
+  if (/\b(lead|head|principal|staff)\b|тімлід|керівник/i.test(title)) return 'Lead';
+  if (/\b(manager|director|architect)\b/i.test(title)) return 'Manager';
+  if (/\b(junior|jr\.?)\b/i.test(title)) return 'Junior';
+  if (/\b(intern|internship|trainee)\b|стажер|стажув/i.test(title)) return 'Trainee';
+  return '';
+}
+
+function isAgency(company) {
+  return /recruit|agency|staffing|talent|hr\b|headhunt|кадров|рекрут/i.test(company || '');
+}
+
 function evaluate(it) {
   var title = it.title, all = title + ' ' + it.location + ' ' + it.text;
   if (!RX.qaTitle.test(title)) return { ok: false, reject: 'не QA' };
   if (RX.nonQaRole.test(title)) return { ok: false, reject: 'не та роль' };
-  if (RX.badTitle.test(title) && !RX.middle.test(title)) return { ok: false, reject: 'рівень' };
-  if (/\b(senior|lead)\b/i.test(title) && !/middle\s*\+?\s*\/\s*senior/i.test(title)) return { ok: false, reject: 'рівень' };
+  var lvl = levelOf(title);
+  if (lvl && !RX.middle.test(title)) return { ok: false, reject: lvl };
+  if ((lvl === 'Senior' || lvl === 'Lead') && !/middle\s*\+?\s*\/\s*senior/i.test(title)) return { ok: false, reject: lvl };
 
   var years = requiredYears(it.text);
   if (years >= 5) return { ok: false, reject: years + '+ р.' };
@@ -133,6 +147,7 @@ function evaluate(it) {
     score -= 2; reasons.push('стек не TS');
   }
   if (years === 4) { score -= 2; reasons.push('4 р.'); }
+  if (isAgency(it.company)) { score -= 1; reasons.push('агенція'); }
   if (sal && sal.max >= 2400) { score += 1; reasons.push('$' + sal.min + (sal.max > sal.min ? '–' + sal.max : '')); }
 
   return { ok: true, score: score, reasons: reasons, years: years, salary: sal, remote: isRemote };
@@ -147,7 +162,7 @@ function channelFor(it) {
 
 function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
-var NEG = { 'стек не TS': 'стек не TS/JS', '4 р.': 'хочуть 4 роки', 'формат не вказано': 'формат роботи не вказано' };
+var NEG = { 'агенція': 'через рекрутингову агенцію', 'стек не TS': 'стек не TS/JS', '4 р.': 'хочуть 4 роки', 'формат не вказано': 'формат роботи не вказано' };
 
 function tier(score) {
   if (score >= 10) return '🔥 <b>Топ-збіг</b>';
@@ -176,13 +191,15 @@ function formatMessage(it) {
 }
 
 var REJECT_UA = {
+  'Senior': 'Senior, вище твого рівня', 'Lead': 'керівна роль (Lead/Head)', 'Manager': 'менеджерська роль',
+  'Junior': 'Junior, нижче твого рівня', 'Trainee': 'стажування',
   'рівень': 'рівень не Middle', 'локація': 'офіс не в Києві', 'інше місто': 'інше місто', 'релокація': 'потрібна релокація',
   'не та роль': 'не класичне QA', 'вже в трекері': 'вже є в трекері'
 };
 function friendlyNote(note) {
   if (REJECT_UA[note]) return REJECT_UA[note];
   if (/^\d\+ р\.$/.test(note)) return 'хочуть ' + note.replace(' р.', ' років');
-  if (/^бал/.test(note)) return 'слабкий збіг (' + note + ')';
+  if (/^бал/.test(note)) return 'слабкий збіг, ' + note;
   return note;
 }
 
@@ -248,4 +265,4 @@ function coverLetter(it) {
     'Happy to jump on a short call. Illia Lytvynenko';
 }
 
-module.exports = { friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
+module.exports = { isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
