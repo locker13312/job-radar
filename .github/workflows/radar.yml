@@ -1,0 +1,51 @@
+name: job-radar
+# Бот працює "ланцюжком": один запуск крутиться ~5 год 45 хв і перевіряє вакансії кожні 5 хв
+# (8:00–22:00 за Києвом), а наприкінці запускає сам себе. Cron нижче лише підстраховка,
+# якщо ланцюжок колись обірветься. Репо публічне, тож хвилини Actions безкоштовні.
+on:
+  schedule:
+    - cron: '7 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: radar
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check vacancies every 5 minutes
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          git config user.name "job-radar"
+          git config user.email "job-radar@users.noreply.github.com"
+          end=$((SECONDS + 20400))
+          # приватний репо: лише одна перевірка, щоб не з'їсти ліміт хвилин
+          if [ "$PRIVATE" = "true" ]; then end=1; fi
+          while true; do
+            h=$(TZ=Europe/Kyiv date +%-H)
+            if [ "$h" -ge 8 ] && [ "$h" -lt 22 ]; then
+              node src/run.js || echo "run failed, will retry"
+              git add state
+              if ! git diff --cached --quiet; then
+                git commit -qm "state: $(date -u +%F' '%H:%M)"
+                git pull -q --rebase && git push -q || echo "push failed, will retry"
+              fi
+            fi
+            [ $SECONDS -lt $end ] || break
+            sleep 300
+          done
+      - name: Start next round
+        if: ${{ !cancelled() && !github.event.repository.private }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run radar.yml --ref main --repo ${{ github.repository }}

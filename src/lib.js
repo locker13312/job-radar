@@ -1,0 +1,226 @@
+// ======================= НАЛАШТУВАННЯ =======================
+const CONFIG = {
+  FEEDS: [
+    { source: 'DOU',    url: 'https://jobs.dou.ua/vacancies/feeds/?category=QA' },
+    { source: 'Djinni', url: 'https://djinni.co/jobs/rss/?primary_keyword=QA%20Automation' },
+    { source: 'Djinni', url: 'https://djinni.co/jobs/rss/?primary_keyword=QA' },
+    // LinkedIn: публічний гостьовий пошук (без логіну, акаунт не задіяний). Неофіційний, може перестати працювати.
+    { source: 'LinkedIn', type: 'linkedin', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=QA&location=Ukraine&f_TPR=r86400&start=0' },
+    { source: 'LinkedIn', type: 'linkedin', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=QA%20Automation&location=Ukraine&f_TPR=r86400&start=0' }
+  ],
+  MIN_SCORE: 5,          // з якого балу слати в Telegram і писати в таблицю
+  MAX_PER_RUN: 8,        // не більше стількох повідомлень за запуск
+  MAX_AGE_DAYS: 3,       // старіші вакансії ігнорувати
+  MIN_SALARY: 2000,      // якщо вилка вказана і її верх нижчий, відсіяти
+  WORK_HOURS: [8, 22],   // о котрій годині (Київ) бот працює
+  SHEET_JOBS: 'Вакансії',
+  SHEET_SEEN: '_bot_seen'
+};
+
+var RX = {
+  qaTitle:   /\b(qa|aqa|sdet|test|tester|testing|quality)\b|тестувальник|тестуванн/i,
+  badTitle:  /\b(senior|sr\.?|lead|head|principal|staff|architect|director|manager|intern|trainee|junior|jr\.?)\b|тімлід|керівник|стажер/i,
+  middle:    /\bmiddle\b|\bmid\b|середн/i,
+  remote:    /remote|віддален|дистанц|full[- ]?remote|work from home/i,
+  kyiv:      /київ|kyiv|kiev/i,
+  otherCity: /львів|lviv|харків|kharkiv|дніпро|dnipro|одеса|odesa|вінниця|vinnytsia|івано|ivano|ужгород|uzhhorod|чернівці|chernivtsi|тернопіль|ternopil|рівне|rivne|житомир|zhytomyr|запоріжжя|zaporizhzhia|луцьк|lutsk|warsaw|варшав|krak|wroc|вроцлав|gdansk|gdańsk|гданськ|gdynia|poznan|poznań|lodz|łódź|katowice|sofia|bucharest|tallinn|riga|vilnius|lisbon|madrid|barcelona|limassol|cyprus|кіпр|berlin|prague|лондон|london|poland|польщ|за кордоном|abroad/i,
+  relocation:/relocat|релокац|переїзд/i,
+  nonQaRole: /\b(uav|drone|дрон|pilot|пілот|support engineer|game tester|ігор|trainer|mentor|teacher|викладач|ментор)\b/i
+};
+
+var SCORE = [
+  { rx: /playwright/i,                                   pts: 3, why: 'Playwright' },
+  { rx: /typescript|\bts\b/i,                            pts: 2, why: 'TypeScript' },
+  { rx: /javascript|\bjs\b|node\.?js/i,                  pts: 1, why: 'JS' },
+  { rx: /\bapi\b|postman|rest\b|grpc/i,                  pts: 1, why: 'API' },
+  { rx: /\bsql\b|postgres|mysql/i,                       pts: 1, why: 'SQL' },
+  { rx: /health|medical|medic|медичн|clinic|клінік|nemt|patient|пацієнт|pharma|фарм|telemed|ehr|hipaa/i, pts: 3, why: 'healthcare' },
+  { rx: /manual.*(automat|автомат)|(automat|автомат).*manual|ручн.*автомат/i, pts: 1, why: 'Manual+Auto' }
+];
+
+// ======================= ЛОГІКА (чиста, тестується без Google) =======================
+function decodeEntities(s) {
+  return String(s || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;|&apos;/g, "'").replace(/&nbsp;|&#160;/g, ' ')
+    .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(+n); })
+    .replace(/&amp;/g, '&');
+}
+
+function stripHtml(s) {
+  return decodeEntities(decodeEntities(s)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function tag_(block, name) {
+  var m = block.match(new RegExp('<' + name + '[^>]*>([\\s\\S]*?)</' + name + '>'));
+  return m ? m[1] : '';
+}
+
+function parseRss(xml, source) {
+  var out = [];
+  var blocks = String(xml).match(/<item>[\s\S]*?<\/item>/g) || [];
+  blocks.forEach(function (b) {
+    var title = stripHtml(tag_(b, 'title'));
+    var link = stripHtml(tag_(b, 'link')).replace(/\?utm_source=jobsrss$/, '');
+    var text = stripHtml(tag_(b, 'description'));
+    var pub = tag_(b, 'pubDate');
+    var company = '', location = '';
+    // DOU: "Роль в Компанія, Місто"
+    var m = title.match(/^(.*) в (.+?)(?:, (.+))?$/);
+    if (source === 'DOU' && m) { title = m[1]; company = m[2]; location = m[3] || ''; }
+    var idm = link.match(/vacancies\/(\d+)|jobs\/(\d+)/);
+    out.push({
+      source: source,
+      id: source + ':' + (idm ? (idm[1] || idm[2]) : link),
+      title: title, company: company, location: location,
+      link: link, text: text,
+      date: pub ? new Date(pub) : null
+    });
+  });
+  return out;
+}
+
+/** Мінімальна вимога досвіду в роках (найбільша з нижніх меж, що згадуються). */
+function requiredYears(text) {
+  var rx = /(\d{1,2})(?:[.,]5)?\s*\+?\s*(?:[-–—]\s*\d{1,2}\s*)?(?:\+\s*)?(?:years?|yrs?|рок|рік|років)/gi;
+  var m, max = 0;
+  while ((m = rx.exec(text))) {
+    var n = +m[1];
+    if (n >= 1 && n <= 10 && n > max) max = n;
+  }
+  return max;
+}
+
+/** Повертає {min,max} у $ або null. */
+function parseSalary(text) {
+  var m = text.match(/\$\s?(\d[\d\s,]{2,6})(?:\s*[-–—]\s*\$?\s?(\d[\d\s,]{2,6}))?|(\d[\d\s,]{2,6})\s*(?:[-–—]\s*(\d[\d\s,]{2,6})\s*)?(?:\$|usd)/i);
+  if (!m) return null;
+  var num = function (s) { return s ? +String(s).replace(/[\s,]/g, '') : null; };
+  var a = num(m[1] || m[3]), b = num(m[2] || m[4]);
+  if (!a || a < 300 || a > 15000) return null;
+  return { min: a, max: b && b >= a ? b : a };
+}
+
+function evaluate(it) {
+  var title = it.title, all = title + ' ' + it.location + ' ' + it.text;
+  if (!RX.qaTitle.test(title)) return { ok: false, reject: 'не QA' };
+  if (RX.nonQaRole.test(title)) return { ok: false, reject: 'не та роль' };
+  if (RX.badTitle.test(title) && !RX.middle.test(title)) return { ok: false, reject: 'рівень' };
+  if (/\b(senior|lead)\b/i.test(title) && !/middle\s*\+?\s*\/\s*senior/i.test(title)) return { ok: false, reject: 'рівень' };
+
+  var years = requiredYears(it.text);
+  if (years >= 5) return { ok: false, reject: years + '+ р.' };
+
+  var isRemote = RX.remote.test(it.location + ' ' + title) || RX.remote.test(it.text);
+  var isKyiv = RX.kyiv.test(it.location + ' ' + it.text);
+  var onsite = /\b(office|on[- ]?site|onsite)\b|офіс|в офісі/i.test(it.location + ' ' + it.text);
+  var elsewhere = RX.otherCity.test(it.location + ' ' + title + ' ' + it.text);
+  if (!isRemote && !isKyiv && (elsewhere || onsite)) return { ok: false, reject: 'локація' };
+  if (!isRemote && RX.relocation.test(it.text)) return { ok: false, reject: 'релокація' };
+  if (it.location && !isRemote && !RX.kyiv.test(it.location) && RX.otherCity.test(it.location)) return { ok: false, reject: 'інше місто' };
+
+  var sal = parseSalary(all);
+  if (sal && sal.max < CONFIG.MIN_SALARY) return { ok: false, reject: 'ставка < $' + CONFIG.MIN_SALARY };
+
+  var score = 0, reasons = [];
+  SCORE.forEach(function (s) { if (s.rx.test(all)) { score += s.pts; reasons.push(s.why); } });
+  if (isRemote) { score += 2; reasons.push('remote'); }
+  else if (isKyiv) { score += 1; reasons.push('Київ'); }
+  else { reasons.push('формат не вказано'); }
+  if (RX.middle.test(title)) { score += 1; reasons.push('Middle'); }
+  if (/java\b|python|c#|\.net|kotlin|swift/i.test(all) && !/typescript|javascript|playwright|\bjs\b|\bts\b/i.test(all)) {
+    score -= 2; reasons.push('стек не TS');
+  }
+  if (years === 4) { score -= 2; reasons.push('4 р.'); }
+  if (sal && sal.max >= 2400) { score += 1; reasons.push('$' + sal.min + (sal.max > sal.min ? '–' + sal.max : '')); }
+
+  return { ok: true, score: score, reasons: reasons, years: years, salary: sal, remote: isRemote };
+}
+
+function channelFor(it) {
+  if (it.source === 'LinkedIn') return 'LinkedIn (Easy Apply або сайт компанії)';
+  if (it.source === 'Djinni' && it.eval.years <= 3) return 'Djinni';
+  return it.source === 'Djinni' ? 'LinkedIn/сайт (Djinni блокує ' + it.eval.years + ' р.)' : 'DOU';
+}
+
+function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+function formatMessage(it) {
+  var e = it.eval;
+  var head = (e.score >= 9 ? '🔥 ' : '🆕 ') + '<b>' + escHtml(it.title) + '</b>';
+  var co = [it.company, it.location].filter(String).join(', ');
+  var lines = [head];
+  if (co) lines.push(escHtml(co));
+  lines.push('Бал ' + e.score + ': ' + escHtml(e.reasons.join(', ')));
+  if (e.years) lines.push('Досвід: ' + e.years + ' р.');
+  if (e.salary) lines.push('Вилка: $' + e.salary.min + (e.salary.max > e.salary.min ? '–' + e.salary.max : ''));
+  lines.push('Ставка: ' + rateFor(it));
+  lines.push('Подавати: ' + escHtml(channelFor(it)));
+  lines.push(it.link);
+  return lines.join('\n');
+}
+
+
+function parseLinkedIn(html) {
+  var out = [];
+  var cards = String(html).split(/<li[\s>]/).slice(1);
+  cards.forEach(function (c) {
+    var link = (c.match(/class="base-card__full-link[^"]*"\s+href="([^"]+)"/) || c.match(/href="(https:\/\/[a-z.]*linkedin\.com\/jobs\/view\/[^"]+)"/) || [])[1];
+    if (!link) return;
+    link = decodeEntities(link).split('?')[0];
+    var id = (c.match(/jobPosting:(\d+)/) || link.match(/-(\d{6,})\/?$/) || [])[1] || link;
+    var pick = function (cls) { var m = c.match(new RegExp('class="[^"]*' + cls + '[^"]*"[^>]*>([\\s\\S]*?)</(?:h3|h4|span|a)>')); return m ? stripHtml(m[1]) : ''; };
+    var dt = (c.match(/<time[^>]*datetime="([^"]+)"/) || [])[1];
+    out.push({
+      source: 'LinkedIn', id: 'LinkedIn:' + id,
+      title: pick('base-search-card__title'),
+      company: pick('base-search-card__subtitle'),
+      location: pick('job-search-card__location'),
+      link: link, text: '', date: dt ? new Date(dt) : null
+    });
+  });
+  return out;
+}
+
+/** Яку ставку називати: "$X (мін. $Y)" за правилами трекера. */
+function rateFor(it) {
+  var e = it.eval || {}, all = it.title + ' ' + it.text;
+  var r100 = function (n) { return Math.round(n / 100) * 100; };
+  if (e.salary && e.salary.max > e.salary.min) {
+    var x = r100(e.salary.min + (e.salary.max - e.salary.min) / 3);
+    return '$' + x + ' (мін. $' + e.salary.min + ')';
+  }
+  if (e.salary) return '$' + e.salary.min + ' (як у вакансії)';
+  var auto = /automat|aqa|sdet|playwright|автоматиз/i.test(all);
+  var x2 = auto ? 2500 : 2000, min = auto ? 2200 : 1800;
+  if (/health|medical|медичн|clinic|nemt|patient|telemed/i.test(all)) { x2 += 200; min += 100; }
+  return '$' + x2 + ' (мін. $' + min + ')';
+}
+
+/** Готовий супровідний лист без LLM: шаблон за типом вакансії. */
+function coverLetter(it) {
+  var all = it.title + ' ' + it.text;
+  var ua = /[а-яіїєґ]{4,}/i.test(it.text) && !/[a-z]{4,}\s[a-z]{4,}\s[a-z]{4,}/i.test(it.text.slice(0, 300));
+  var auto = /automat|aqa|sdet|playwright|typescript|автоматиз/i.test(all);
+  var health = /health|medical|медичн|clinic|nemt|patient|telemed|pharma/i.test(all);
+  var api = /\bapi\b|grpc|postman|rest\b/i.test(all);
+  var role = it.title.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  if (ua) {
+    return 'Добрий день! Хочу податися на ' + role + '. ' +
+      (auto ? 'Я QA Automation, 3+ роки, з них 2+ пишу Playwright + TypeScript у продакшені: у US healthcare-платформі з нуля зібрав 127 UI/API тестів, регрес скоротився з 7 до 2 год. '
+            : 'Я QA з 3+ роками досвіду, manual + automation: у US healthcare-платформі з нуля зібрав 127 UI/API тестів (Playwright + TS), регрес скоротився з 7 до 2 год. ') +
+      (api ? 'REST і gRPC, перевірки в PostgreSQL, тести в GitHub Actions. ' : '') +
+      (health ? 'Медичний домен знаю зсередини: понад рік на US NEMT-проєкті. ' : '') +
+      'Буду радий короткому дзвінку. Ілля Литвиненко';
+  }
+  return 'Hi! I would like to apply for the ' + role + ' role. ' +
+    (auto ? 'I am a QA Automation Engineer with 3+ years of experience, 2+ of them writing Playwright + TypeScript tests in production. '
+          : 'I am a QA engineer with 3+ years of manual and automation experience. ') +
+    'On a US healthcare platform I built a Playwright + TS suite from zero (127 UI and API tests) and cut regression from 7h to 2h. ' +
+    (api ? 'I test REST and gRPC APIs, check data in PostgreSQL and run suites in GitHub Actions. ' : '') +
+    (health ? 'I know the healthcare domain from the inside: over a year on a US medical transportation product. ' : '') +
+    'Happy to jump on a short call. Illia Lytvynenko';
+}
+
+module.exports = { parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
