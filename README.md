@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="../../actions/workflows/radar.yml"><img src="../../actions/workflows/radar.yml/badge.svg" alt="radar status"></a>
+  <a href="../../actions/workflows/test.yml"><img src="../../actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <img src="https://img.shields.io/badge/node-20-339933?logo=node.js&logoColor=white" alt="Node 20">
   <img src="https://img.shields.io/badge/dependencies-0-success" alt="0 dependencies">
   <img src="https://img.shields.io/badge/hosting-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions">
@@ -72,6 +73,15 @@ flowchart LR
 | Пропускати компанію | `state/blocked_companies.txt` (sha256[:16] назви) |
 | Зупинити бота | Actions → job-radar → **Disable workflow** |
 
+## 🧪 Тести
+
+```bash
+npm test        # unit-тести: парсинг, фільтри, бали, ставка, супровідний лист
+npm run dry     # прогін без надсилання в Telegram
+```
+
+Тести запускаються в GitHub Actions на кожен push.
+
 ## 🔒 Безпека
 
 - Токен бота лежить лише в **Settings → Secrets → `TELEGRAM_TOKEN`**. У коді, історії та логах його немає.
@@ -87,6 +97,7 @@ src/
   ats.js          адаптери кар'єрних сторінок (Greenhouse, Lever, Ashby, PeopleForce…)
   discover.js     пошук ATS для нових компаній
   setup-bot.js    аватарка й опис бота
+tests/            unit-тести парсерів і оцінки (node:test, `npm test`)
 state/            що вже бачено, знахідки, службові позначки часу
 assets/avatar.png
 ```

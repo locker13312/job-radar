@@ -1,0 +1,15 @@
+{
+  "name": "qa-job-radar",
+  "version": "1.0.0",
+  "description": "Telegram bot: new QA vacancies from DOU, Djinni, LinkedIn and company career pages",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/run.js",
+    "dry": "node src/run.js --dry",
+    "discover": "node src/discover.js",
+    "profile": "node src/setup-bot.js",
+    "test": "node --test"
+  }
+}
