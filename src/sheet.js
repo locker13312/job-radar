@@ -9,7 +9,7 @@ async function addToSheet(card) {
     company: card.company || '?', role: card.title, date: today, rate: card.rate || '',
     link: card.link, channel: card.channel || card.source || '', why: card.why || '⭐ з бота'
   };
-  const url = process.env.SHEET_WEBHOOK;  // повний URL з ?key=…
+  const url = process.env.SHEET_WEBHOOK;
   if (url) {
     try {
       const r = await fetch(url, {
