@@ -147,19 +147,43 @@ function channelFor(it) {
 
 function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
+var NEG = { 'стек не TS': 'стек не TS/JS', '4 р.': 'хочуть 4 роки', 'формат не вказано': 'формат роботи не вказано' };
+
+function tier(score) {
+  if (score >= 10) return '🔥 <b>Топ-збіг</b>';
+  if (score >= 7) return '⭐ <b>Добрий збіг</b>';
+  return '👍 <b>Може підійти</b>';
+}
+
 function formatMessage(it) {
   var e = it.eval;
-  var head = (e.score >= 9 ? '🔥 ' : '🆕 ') + '<b>' + escHtml(it.title) + '</b>';
-  var co = [it.company, it.location].filter(String).join(', ');
-  var lines = [head];
-  if (co) lines.push(escHtml(co));
-  lines.push('Бал ' + e.score + ': ' + escHtml(e.reasons.join(', ')));
-  if (e.years) lines.push('Досвід: ' + e.years + ' р.');
-  if (e.salary) lines.push('Вилка: $' + e.salary.min + (e.salary.max > e.salary.min ? '–' + e.salary.max : ''));
-  lines.push('Ставка: ' + rateFor(it));
-  lines.push('Подавати: ' + escHtml(channelFor(it)));
-  lines.push(it.link);
+  var pos = e.reasons.filter(function (r) { return !NEG[r] && !/^\$/.test(r) && r !== 'remote' && r !== 'Київ' && r !== 'Middle'; });
+  var neg = e.reasons.filter(function (r) { return NEG[r]; }).map(function (r) { return NEG[r]; });
+  var where = [it.location || (e.remote ? 'віддалено' : '')].filter(String).join('');
+  var lines = [];
+  lines.push(tier(e.score) + ' · ' + e.score + ' балів');
+  lines.push('');
+  lines.push('💼 <b>' + escHtml(it.title) + '</b>');
+  if (it.company || where) lines.push('🏢 ' + escHtml([it.company, where].filter(String).join(' · ')));
+  lines.push('');
+  if (pos.length) lines.push('✅ ' + escHtml(pos.join(' · ')));
+  if (neg.length) lines.push('⚠️ ' + escHtml(neg.join(' · ')));
+  if (e.years) lines.push('🎓 Досвід: ' + e.years + '+ р.');
+  if (e.salary) lines.push('💵 Вилка: $' + e.salary.min + (e.salary.max > e.salary.min ? '–' + e.salary.max : ''));
+  lines.push('💰 Називай: <b>' + escHtml(rateFor(it)) + '</b>');
+  lines.push('📮 Куди подавати: ' + escHtml(channelFor(it)));
   return lines.join('\n');
+}
+
+var REJECT_UA = {
+  'рівень': 'рівень не Middle', 'локація': 'офіс не в Києві', 'інше місто': 'інше місто', 'релокація': 'потрібна релокація',
+  'не та роль': 'не класичне QA', 'вже в трекері': 'вже є в трекері'
+};
+function friendlyNote(note) {
+  if (REJECT_UA[note]) return REJECT_UA[note];
+  if (/^\d\+ р\.$/.test(note)) return 'хочуть ' + note.replace(' р.', ' років');
+  if (/^бал/.test(note)) return 'слабкий збіг (' + note + ')';
+  return note;
 }
 
 
@@ -224,4 +248,4 @@ function coverLetter(it) {
     'Happy to jump on a short call. Illia Lytvynenko';
 }
 
-module.exports = { parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
+module.exports = { friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };

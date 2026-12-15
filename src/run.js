@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const h16 = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const path = require('path');
 const { fetchCompany } = require('./ats');
-const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, coverLetter, rateFor } = require('./lib');
+const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, coverLetter, rateFor, friendlyNote } = require('./lib');
 
 const STATE = path.join(__dirname, '..', 'state');
 const SEEN = path.join(STATE, 'seen.json');
@@ -123,15 +123,17 @@ async function main() {
     const msgs = [];
     for (const it of fresh) {
       msgs.push({
-        text: formatMessage(it) + '\n\n✉️ Супровідний (натисни, щоб скопіювати):\n<pre>' + esc(coverLetter(it)) + '</pre>',
-        reply_markup: { inline_keyboard: [[{ text: '🚀 Відкрити і подати', url: it.link }]] }
+        text: formatMessage(it) + '\n\n✉️ <i>Супровідний лист — тапни, щоб скопіювати:</i>\n<pre>' + esc(coverLetter(it)) + '</pre>',
+        reply_markup: { inline_keyboard: [[{ text: '🚀 Подати зараз', url: it.link }]] }
       });
     }
     for (const it of others) {
+      const src = it.ats ? 'сайт компанії' : it.source;
       msgs.push({
-        text: `▫️ <b>${esc(it.title)}</b>` + (it.company ? `\n${esc(it.company)}` : '') + (it.location ? `, ${esc(it.location)}` : '') +
-          `\n<i>${esc(it.note)}</i> · ${esc(it.ats ? "сайт компанії" : it.source)}`,
-        reply_markup: { inline_keyboard: [[{ text: 'Відкрити', url: it.link }]] }
+        text: `📄 <b>${esc(it.title)}</b>` +
+          ((it.company || it.location) ? `\n🏢 ${esc([it.company, it.location].filter(Boolean).join(' · '))}` : '') +
+          `\n💬 <i>${esc(friendlyNote(it.note))}</i>`,
+        reply_markup: { inline_keyboard: [[{ text: `Відкрити на ${src}`, url: it.link }]] }
       });
     }
     for (const m of msgs) {

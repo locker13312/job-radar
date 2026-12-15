@@ -1,11 +1,92 @@
-# job-radar
+<p align="center">
+  <img src="assets/avatar.png" width="140" alt="QA Job Radar">
+</p>
 
-Приватний Telegram-бот, який щогодини (8–22 Київ) перевіряє RSS DOU (QA) і Djinni (QA Automation, QA)
-і надсилає лише ті вакансії, що підходять: Middle, до 4 р. досвіду, remote або Київ, без релокації,
-$2,000+, бал за Playwright/TypeScript/API/SQL/healthcare. Без LLM, безкоштовно (GitHub Actions).
+<h1 align="center">QA Job Radar</h1>
 
-- Налаштування фільтра: `src/lib.js` → `CONFIG`, `RX`, `SCORE`.
-- Не пропонувати компанії: додай назву в `state/blocked_companies.txt` (по одній у рядку).
-- Знахідки: `state/found.jsonl`. Бачені: `state/seen.json`.
-- Токен бота: Settings → Secrets → Actions → `TELEGRAM_TOKEN` (у коді його немає).
-- Ручний запуск: Actions → job-radar → Run workflow. Вимкнути: Actions → job-radar → Disable workflow.
+<p align="center">
+  Персональний Telegram-бот, який кожні 5 хвилин шукає нові QA-вакансії<br>
+  і надсилає їх з оцінкою, ставкою і готовим супровідним листом.
+</p>
+
+<p align="center">
+  <a href="../../actions/workflows/radar.yml"><img src="../../actions/workflows/radar.yml/badge.svg" alt="radar status"></a>
+  <img src="https://img.shields.io/badge/node-20-339933?logo=node.js&logoColor=white" alt="Node 20">
+  <img src="https://img.shields.io/badge/dependencies-0-success" alt="0 dependencies">
+  <img src="https://img.shields.io/badge/hosting-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions">
+  <img src="https://img.shields.io/badge/cost-%240-brightgreen" alt="$0">
+</p>
+
+---
+
+## ✨ Що вміє
+
+- 📡 **Джерела:** DOU, Djinni, LinkedIn і кар'єрні сторінки ~40 компаній (PeopleForce, Greenhouse, Lever, Ashby, Workable, Recruitee, SmartRecruiters, Teamtailor, BambooHR).
+- ⚡ **Швидко:** перевірка кожні 5 хвилин з 8:00 до 22:00 за Києвом, кожна вакансія окремим повідомленням.
+- 🎯 **Оцінка релевантності:** бали за стек, домен, рівень і формат роботи. Найкращі збіги йдуть першими.
+- 💰 **Яку ставку називати:** розраховується з вилки вакансії або ринкових орієнтирів.
+- ✉️ **Супровідний лист:** готовий шаблон EN/UA під тип вакансії, копіюється одним тапом.
+- 🚀 **Подача у 2 тапи:** кнопка «Подати зараз» відкриває вакансію.
+- 🧠 **Без LLM і без серверів:** чистий Node.js без залежностей, працює безкоштовно на GitHub Actions.
+
+## 🛠 Як це працює
+
+```mermaid
+flowchart LR
+  A[DOU RSS] --> P
+  B[Djinni RSS] --> P
+  C[LinkedIn] --> P
+  D[Сайти компаній / ATS] --> P
+  P[Парсинг] --> F[Дедуп + оцінка]
+  F --> T[Telegram]
+  F --> S[(state/ у репо)]
+```
+
+1. Workflow `job-radar` працює «ланцюжком»: один запуск крутиться ~5,7 години, перевіряє джерела кожні 5 хвилин, а наприкінці запускає сам себе. Cron раз на 3 години страхує, якщо ланцюжок обірветься.
+2. Усе вже бачене зберігається в `state/seen.json`, тож повторів немає.
+3. LinkedIn і сайти компаній опитуються раз на годину, щоб не перевантажувати їх.
+
+## 🎯 Як рахуються бали
+
+| Сигнал | Бали |
+|---|---|
+| Playwright | **+3** |
+| Healthcare / medical / NEMT | **+3** |
+| TypeScript | **+2** |
+| Remote | **+2** |
+| JavaScript, API (REST/gRPC/Postman), SQL, Middle у назві, Manual + Automation, вилка від $2,400 | **+1** кожен |
+| Офіс у Києві | **+1** |
+| Стек лише Java / Python / C# | **−2** |
+| Вимога 4 роки досвіду | **−2** |
+
+**🔥 Топ-збіг** — 10+ балів · **⭐ Добрий збіг** — 7–9 · **👍 Може підійти** — 5–6. Решта нових QA-вакансій теж приходить, коротко і з причиною, чому вони нижче: Senior, 5+ років, офіс не в Києві, релокація тощо.
+
+## ⚙️ Налаштування
+
+| Що | Де |
+|---|---|
+| Ваги, пороги, джерела | `src/lib.js` → `CONFIG`, `SCORE` |
+| Компанії (ATS) | `src/companies.json` |
+| Знайти ATS нових компаній | додати назву в `src/candidates.json` → Actions → **discover-ats** |
+| Аватарка й опис бота | `assets/avatar.png`, `src/setup-bot.js` → Actions → **bot-profile** |
+| Пропускати компанію | `state/blocked_companies.txt` (sha256[:16] назви) |
+| Зупинити бота | Actions → job-radar → **Disable workflow** |
+
+## 🔒 Безпека
+
+- Токен бота лежить лише в **Settings → Secrets → `TELEGRAM_TOKEN`**. У коді, історії та логах його немає.
+- Workflow запускається тільки за розкладом або власником репо. Pull request з форків доступу до секретів не мають.
+- Лише публічні сторінки вакансій, без логінів і автоподачі.
+
+## 📁 Структура
+
+```
+src/
+  run.js          головний цикл: збір → оцінка → Telegram
+  lib.js          парсинг RSS/LinkedIn, бали, ставка, супровідний лист, формат повідомлень
+  ats.js          адаптери кар'єрних сторінок (Greenhouse, Lever, Ashby, PeopleForce…)
+  discover.js     пошук ATS для нових компаній
+  setup-bot.js    аватарка й опис бота
+state/            що вже бачено, знахідки, службові позначки часу
+assets/avatar.png
+```
