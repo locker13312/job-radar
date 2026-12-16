@@ -1,0 +1,17 @@
+name: sheet-test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping sheet webhook (duplicate row, nothing is written)
+        env:
+          SHEET_WEBHOOK: ${{ secrets.SHEET_WEBHOOK }}
+        run: |
+          test -n "$SHEET_WEBHOOK" || { echo "SHEET_WEBHOOK is empty"; exit 1; }
+          curl -sSL -X POST -H 'content-type: application/json' \
+            --data '{"company":"test","role":"test","link":"Аліна Грошева (HR)"}' "$SHEET_WEBHOOK" | head -c 200; echo
