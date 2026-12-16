@@ -28,13 +28,18 @@ var RX = {
   nonQaRole: /\b(uav|drone|дрон|pilot|пілот|support engineer|game tester|ігор|trainer|mentor|teacher|викладач|ментор)\b/i
 };
 
+// Healthcare-домен: лише продуктові сигнали. Бенефіти («медичне страхування», «health insurance», wellbeing) не рахуються.
+var BENEFITS_RX = /(health|medical|dental|life)\s*(insurance|care\s*(plan|package|coverage)|coverage|benefits?|plan)|медичн\w*\s*(страхуван\w*|полі\w*|забезпеченн\w*|пакет\w*|обслуговуван\w*|допомог\w*|послуг\w*)|страхуван\w*|wellbeing|well-being|wellness|sick\s*(leave|days)|лікарнян\w*|психолог\w*|health\s*(budget|compensation)|mental health support/gi;
+var HEALTH_RX = /healthcare|health\s*(tech|care|platform|product|system|domain|industry|app|data|records?)|medtech|med-tech|medical\s*(device|domain|platform|product|software|data|records?|imaging|industry|transport\w*|system)|clinical|clinic\b|clinics|hospital|patient|nemt|ehr\b|emr\b|hipaa|hl7|fhir|pharma\w*|telemed\w*|telehealth|диагност|медичн\w*\s*(продукт\w*|платформ\w*|сервіс\w*|систем\w*|сфер\w*|домен\w*|галуз\w*|заклад\w*|даних|карт\w*)|охорон\w*\s*здоров|медтех|клінік|пацієнт|лікар\w*\s*(платформ|систем|сервіс)|фармац/i;
+function isHealthcare(text) { return HEALTH_RX.test(String(text || '').replace(BENEFITS_RX, ' ')); }
+
 var SCORE = [
   { rx: /playwright/i,                                   pts: 3, why: 'Playwright' },
   { rx: /typescript|\bts\b/i,                            pts: 2, why: 'TypeScript' },
   { rx: /javascript|\bjs\b|node\.?js/i,                  pts: 1, why: 'JS' },
   { rx: /\bapi\b|postman|rest\b|grpc/i,                  pts: 1, why: 'API' },
   { rx: /\bsql\b|postgres|mysql/i,                       pts: 1, why: 'SQL' },
-  { rx: /health|medical|medic|медичн|clinic|клінік|nemt|patient|пацієнт|pharma|фарм|telemed|ehr|hipaa/i, pts: 3, why: 'healthcare' },
+  { test: isHealthcare, pts: 3, why: 'healthcare' },
   { rx: /manual.*(automat|автомат)|(automat|автомат).*manual|ручн.*автомат/i, pts: 1, why: 'Manual+Auto' }
 ];
 
@@ -138,7 +143,7 @@ function evaluate(it) {
   if (sal && sal.max < CONFIG.MIN_SALARY) return { ok: false, reject: 'ставка < $' + CONFIG.MIN_SALARY };
 
   var score = 0, reasons = [];
-  SCORE.forEach(function (s) { if (s.rx.test(all)) { score += s.pts; reasons.push(s.why); } });
+  SCORE.forEach(function (s) { if (s.test ? s.test(all) : s.rx.test(all)) { score += s.pts; reasons.push(s.why); } });
   if (isRemote) { score += 2; reasons.push('remote'); }
   else if (isKyiv) { score += 1; reasons.push('Київ'); }
   else { reasons.push('формат не вказано'); }
@@ -236,7 +241,7 @@ function rateFor(it) {
   if (e.salary) return '$' + e.salary.min + ' (як у вакансії)';
   var auto = /automat|aqa|sdet|playwright|автоматиз/i.test(all);
   var x2 = auto ? 2500 : 2000, min = auto ? 2200 : 1800;
-  if (/health|medical|медичн|clinic|nemt|patient|telemed/i.test(all)) { x2 += 200; min += 100; }
+  if (isHealthcare(all)) { x2 += 200; min += 100; }
   return '$' + x2 + ' (мін. $' + min + ')';
 }
 
@@ -245,7 +250,7 @@ function coverLetter(it) {
   var all = it.title + ' ' + it.text;
   var ua = /[а-яіїєґ]{4,}/i.test(it.text) && !/[a-z]{4,}\s[a-z]{4,}\s[a-z]{4,}/i.test(it.text.slice(0, 300));
   var auto = /automat|aqa|sdet|playwright|typescript|автоматиз/i.test(all);
-  var health = /health|medical|медичн|clinic|nemt|patient|telemed|pharma/i.test(all);
+  var health = isHealthcare(all);
   var api = /\bapi\b|grpc|postman|rest\b/i.test(all);
   var role = it.title.replace(/\s*\(.*?\)\s*/g, ' ').trim();
   if (ua) {
@@ -265,4 +270,4 @@ function coverLetter(it) {
     'Happy to jump on a short call. Illia Lytvynenko';
 }
 
-module.exports = { isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
+module.exports = { isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };

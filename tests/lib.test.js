@@ -89,3 +89,13 @@ test('same post in different cities has one dedup key', () => {
   const b = dupKey({ title: 'Senior  Performance Test Engineer ID104906', company: 'AgileEngine', location: 'Odesa' });
   assert.equal(a, b);
 });
+
+test('healthcare means the product domain, not medical insurance in benefits', () => {
+  const { isHealthcare } = require('../src/lib');
+  assert.ok(!isHealthcare('iGaming affiliate. Benefits: медичне страхування, health insurance, wellbeing program, sick leave'));
+  assert.ok(!isHealthcare('Ми пропонуємо медичне страхування і компенсацію психолога'));
+  assert.ok(!isHealthcare('Wellbeing Deposit: компенсація витрат на медичні послуги, спорт, ветеринарну допомогу'));
+  assert.ok(isHealthcare('US healthcare platform for non-emergency medical transportation'));
+  assert.ok(isHealthcare('Тестування медичної платформи для клінік'));
+  assert.ok(isHealthcare('HIPAA, EHR integrations'));
+});
