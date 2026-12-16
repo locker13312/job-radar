@@ -13,5 +13,5 @@ jobs:
           SHEET_WEBHOOK: ${{ secrets.SHEET_WEBHOOK }}
         run: |
           test -n "$SHEET_WEBHOOK" || { echo "SHEET_WEBHOOK is empty"; exit 1; }
-          curl -sSL -X POST -H 'content-type: application/json' \
+          curl -sSL -H 'content-type: application/json' \
             --data '{"company":"test","role":"test","link":"Аліна Грошева (HR)"}' "$SHEET_WEBHOOK" | head -c 200; echo
