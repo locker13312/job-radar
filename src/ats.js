@@ -12,7 +12,7 @@ async function get(url, json = true) {
 
 const mk = (ats, company, o) => ({
   source: company, ats, id: `${ats}:${company}:${o.id}`, title: o.title || '', company,
-  location: o.location || '', link: o.link, text: (o.text || '').slice(0, 6000), date: o.date ? new Date(o.date) : null
+  location: o.location || '', link: o.link, text: (o.text || '').slice(0, 6000), salary: o.salary || null, date: o.date ? new Date(o.date) : null
 });
 
 const ADAPTERS = {
@@ -49,28 +49,58 @@ const ADAPTERS = {
   }
 };
 
-// Himalayas: публічний API (himalayas.app/api), вакансії, відкриті для України, разом із worldwide.
-function parseHimalayas(json) {
-  return (json.jobs || []).map(j => {
+// Світові сайти з remote-роботою. Публічні API/RSS без ключа.
+const usd = (min, max, months = 12) => max ? { min: Math.round((min || max) / months), max: Math.round(max / months) } : null;
+
+const BOARD_PARSERS = {
+  // locationRestrictions порожній = беруть звідусіль
+  himalayas: json => (json.jobs || []).map(j => {
     const months = { annual: 12, monthly: 1 }[j.salaryPeriod || 'annual'];
-    const pay = months && j.currency === 'USD' && j.maxSalary
-      ? ` $${Math.round((j.minSalary || j.maxSalary) / months)}-${Math.round(j.maxSalary / months)}` : '';
     return mk('himalayas', j.companyName, {
-      id: j.guid || j.applicationLink, title: j.title, location: 'remote, Ukraine', link: j.applicationLink,
-      text: strip(j.description || j.excerpt).slice(0, 5900) + pay,
+      id: j.guid || j.applicationLink, title: j.title, link: j.applicationLink,
+      location: 'remote, ' + ((j.locationRestrictions || []).join(', ') || 'Worldwide'),
+      text: strip(j.description || j.excerpt), salary: months && j.currency === 'USD' ? usd(j.minSalary, j.maxSalary, months) : null,
       date: j.pubDate ? j.pubDate * 1000 : null
     });
-  });
-}
+  }),
+  remotive: json => (json.jobs || []).map(j => mk('remotive', j.company_name, {
+    id: j.id, title: j.title, link: j.url, location: 'remote, ' + (j.candidate_required_location || 'Worldwide'),
+    text: strip(j.description), date: j.publication_date
+  })),
+  remoteok: json => json.filter(j => j.position).map(j => mk('remoteok', j.company, {
+    id: j.id, title: j.position, link: j.url, location: 'remote, ' + (j.location || 'Worldwide'),
+    text: strip(j.description), salary: usd(j.salary_min, j.salary_max), date: j.date
+  })),
+  jobicy: json => (json.jobs || []).map(j => mk('jobicy', j.companyName, {
+    id: j.id, title: j.jobTitle, link: j.url, location: 'remote, ' + (j.jobGeo || 'Worldwide'),
+    text: strip(j.jobDescription || j.jobExcerpt), date: j.pubDate
+  })),
+  weworkremotely: xml => (String(xml).match(/<item>[\s\S]*?<\/item>/g) || []).map(block => {
+    const [it] = parseRss(block, 'weworkremotely');
+    const [, company, title] = it.title.match(/^(.+?): (.+)$/) || [null, '', it.title];
+    const region = strip((block.match(/<region>([\s\S]*?)<\/region>/) || [])[1]);
+    const link = it.link.split('?')[0];
+    return mk('weworkremotely', company, { id: link, title, link, location: 'remote, ' + (region || 'Worldwide'), text: it.text, date: it.date });
+  })
+};
 
-async function fetchHimalayas() {
-  const base = 'https://himalayas.app/jobs/api/search?country=UA&sort=recent&q=';
+const BOARDS = [
+  ['himalayas', 'https://himalayas.app/jobs/api/search?country=UA&sort=recent&q=QA'],
+  ['himalayas', 'https://himalayas.app/jobs/api/search?country=UA&sort=recent&q=test%20automation'],
+  ['himalayas', 'https://himalayas.app/jobs/api/search?country=UA&sort=recent&q=Playwright'],
+  ['remotive', 'https://remotive.com/api/remote-jobs?search=qa'],
+  ['remoteok', 'https://remoteok.com/api'],
+  ['jobicy', 'https://jobicy.com/api/v2/remote-jobs?count=100&tag=qa'],
+  ['jobicy', 'https://jobicy.com/api/v2/remote-jobs?count=100&geo=europe'],
+  ['weworkremotely', 'https://weworkremotely.com/remote-jobs.rss']
+];
+
+async function fetchBoards() {
   const out = [];
-  // без ключа ліміт низький (429), тому пауза, а невдалий запит не губить уже отримане
-  for (const term of ['QA', 'test automation']) {
-    try { out.push(...parseHimalayas(await get(base + encodeURIComponent(term)))); }
-    catch (e) { console.warn(`Himalayas "${term}" failed: ${e.message}`); }
-    await new Promise(r => setTimeout(r, 3000));
+  for (const [name, url] of BOARDS) {
+    try { out.push(...BOARD_PARSERS[name](await get(url, name !== 'weworkremotely'))); }
+    catch (e) { console.warn(`Board ${name} failed: ${e.message}`); }
+    await new Promise(r => setTimeout(r, 3000));   // у Himalayas низький ліміт (429)
   }
   return out;
 }
@@ -79,4 +109,4 @@ async function fetchCompany(c) {
   return ADAPTERS[c.ats](c.slug, c.name);
 }
 
-module.exports = { ADAPTERS, fetchCompany, fetchHimalayas, parseHimalayas };
+module.exports = { ADAPTERS, BOARD_PARSERS, fetchCompany, fetchBoards };
