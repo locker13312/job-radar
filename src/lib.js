@@ -198,7 +198,7 @@ function formatMessage(it) {
   var e = it.eval;
   var pos = e.reasons.filter(function (r) { return !NEG[r] && !/^\$/.test(r) && r !== 'remote' && r !== 'Київ' && r !== 'Middle'; });
   var neg = e.reasons.filter(function (r) { return NEG[r]; }).map(function (r) { return NEG[r]; });
-  var where = [it.location || (e.remote ? 'віддалено' : '')].filter(String).join('');
+  var where = [shortPlace(it.location) || (e.remote ? 'віддалено' : '')].filter(String).join('');
   var lines = [];
   lines.push(tier(e.score) + ' · ' + e.score + ' балів');
   lines.push('');
@@ -289,10 +289,19 @@ function coverLetter(it) {
     'Happy to jump on a short call. Illia Lytvynenko';
 }
 
+/** Світові сайти перелічують по 50 країн: для повідомлення досить кількох. */
+function shortPlace(loc) {
+  var parts = String(loc || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  if (parts.length <= 4) return parts.join(', ').slice(0, 100);
+  var keep = parts.filter(function (p) { return /^(remote|ukraine|україна)$/i.test(p); });
+  if (!keep.length) keep = parts.slice(0, 2);
+  return keep.join(', ') + ' + ще ' + (parts.length - keep.length);
+}
+
 /** Нічна тиша: вакансії збираємо, але в Telegram не шлемо. */
 function isQuiet(now) {
   const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(now || new Date()));
   return h < CONFIG.WORK_HOURS[0] || h >= CONFIG.WORK_HOURS[1];
 }
 
-module.exports = { isQuiet, openToUkraine, isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
+module.exports = { isQuiet, shortPlace, openToUkraine, isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
