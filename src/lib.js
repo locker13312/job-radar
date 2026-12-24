@@ -11,7 +11,8 @@ const CONFIG = {
   MIN_SCORE: 5,          // з якого балу слати в Telegram і писати в таблицю
   MAX_PER_RUN: 8,        // не більше стількох повідомлень за запуск
   MAX_AGE_DAYS: 3,       // старіші вакансії ігнорувати
-  MIN_SALARY: 2000,      // якщо вилка вказана і її верх нижчий, відсіяти
+  MAX_AGE_DAYS_SITES: 45, // сайти компаній і світові сайти: вакансії там висять довше
+  MIN_SALARY: 1650,      // якщо вилка вказана і її верх нижчий, відсіяти
   WORK_HOURS: [8, 22],   // о котрій годині (Київ) бот працює
   SHEET_JOBS: 'Вакансії',
   SHEET_SEEN: '_bot_seen'
@@ -107,6 +108,22 @@ function parseSalary(text) {
   return { min: a, max: b && b >= a ? b : a };
 }
 
+var OPEN_GEO = /ukrain|україн|kyiv|київ|lviv|львів|worldwide|anywhere|global|\bemea\b|\bcee\b|europe|\beu\b|international/i;
+// Текст прямо каже, що потрібне громадянство, резидентство чи дозвіл на роботу в іншій країні.
+var RESIDENTS_ONLY = new RegExp([
+  "(?:u\\.?s\\.?|united states|uk|eu|canadian|american) (?:citizens?(?:hip)?|persons?|residents?)\\b(?: only| is required| required)",
+  "(?:must|need to|required to) (?:be (?:a |an )?)?(?:currently )?(?:reside|live|located|based|resident|authori[sz]ed to work|eligible to work|legally authori[sz]ed to work)(?: and work)? (?:in|within|of) (?:the )?(?:u\\.?s\\.?a?|united states|uk|united kingdom|eu|european union|canada|india|latam|latin america|philippines|brazil)(?!\\w)",
+  "(?:right to work|work authori[sz]ation|work permit) (?:in|for) (?:the )?(?:u\\.?s\\.?a?|united states|uk|united kingdom|eu|european union|canada)(?!\\w)",
+  "security clearance"
+].join('|'), 'i');
+
+/** Чи може претендувати людина, що живе в Україні. Країна компанії не важлива. */
+function openToUkraine(it) {
+  if (RESIDENTS_ONLY.test(it.text || '')) return false;
+  var loc = String(it.location || '').replace(/\bremote\b|\bhome based\b|віддалено/gi, '').replace(/[\s,;|()\/-]+/g, ' ').trim();
+  return !loc || OPEN_GEO.test(loc);
+}
+
 function levelOf(title) {
   if (/\b(senior|sr\.?)\b/i.test(title)) return 'Senior';
   if (/\b(lead|head|principal|staff)\b|тімлід|керівник/i.test(title)) return 'Lead';
@@ -139,7 +156,8 @@ function evaluate(it) {
   if (!isRemote && RX.relocation.test(it.text)) return { ok: false, reject: 'релокація' };
   if (it.location && !isRemote && !RX.kyiv.test(it.location) && RX.otherCity.test(it.location)) return { ok: false, reject: 'інше місто' };
 
-  var sal = parseSalary(all);
+  // На іноземних сайтах «$» у тексті часто бюджет на навчання чи офіс, тому беремо лише окреме поле ставки
+  var sal = it.ats ? it.salary || null : parseSalary(all);
   if (sal && sal.max < CONFIG.MIN_SALARY) return { ok: false, reject: 'ставка < $' + CONFIG.MIN_SALARY };
 
   var score = 0, reasons = [];
@@ -159,6 +177,7 @@ function evaluate(it) {
 }
 
 function channelFor(it) {
+  if (/^(himalayas|remotive|remoteok|jobicy|weworkremotely)$/.test(it.ats)) return 'Сайт компанії (знайдено на ' + it.ats + ')';
   if (it.ats) return 'Сайт компанії (' + it.ats + ')';
   if (it.source === 'LinkedIn') return 'LinkedIn (Easy Apply або сайт компанії)';
   if (it.source === 'Djinni' && it.eval.years <= 3) return 'Djinni';
@@ -270,4 +289,4 @@ function coverLetter(it) {
     'Happy to jump on a short call. Illia Lytvynenko';
 }
 
-module.exports = { isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
+module.exports = { openToUkraine, isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };

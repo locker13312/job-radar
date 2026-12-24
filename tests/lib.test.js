@@ -41,7 +41,7 @@ test('rejects Senior, 5+ years, non-QA, relocation and low pay', () => {
   assert.equal(evaluate(job({ text: '5+ years' })).reject, '5+ р.');
   assert.equal(evaluate(job({ title: 'Frontend Developer' })).reject, 'не QA');
   assert.equal(evaluate(job({ location: 'Львів', text: 'office only, relocation' })).reject, 'локація');
-  assert.equal(evaluate(job({ text: 'salary $1000-1400' })).reject, 'ставка < $2000');
+  assert.equal(evaluate(job({ text: 'salary $1000-1400' })).reject, 'ставка < $1650');
 });
 
 test('keeps Middle/Senior and scores a strong match high', () => {

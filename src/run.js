@@ -3,8 +3,8 @@
 // Стан (бачені вакансії, картки, черга дайджесту) зберігається в state/ і комітиться в репо.
 const fs = require('fs');
 const path = require('path');
-const { fetchCompany } = require('./ats');
-const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
+const { fetchCompany, fetchBoards } = require('./ats');
+const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, openToUkraine, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
 const { flushQueue } = require('./sheet');
 const { STATE, P, h16, readJson, readText, writeJson, esc, tg, chatId, dupKey, saveCard } = require('./common');
 
@@ -52,6 +52,9 @@ async function main() {
   if (companies.length && Date.now() - Number(readText(ATS_LAST) || 0) > 55 * 60e3) {
     fs.writeFileSync(ATS_LAST, String(Date.now()) + '\n');
     let n = 0;
+    const world = await fetchBoards();
+    console.log(`World boards: ${world.length} jobs`);
+    items.push(...world);
     for (const c of companies) {
       try { const got = await fetchCompany(c); n += got.length; items.push(...got); }
       catch (e) { console.warn(`ATS ${c.name} (${c.ats}:${c.slug}) failed: ${e.message}`); }
@@ -61,19 +64,16 @@ async function main() {
   }
 
   const cutoff = Date.now() - CONFIG.MAX_AGE_DAYS * 864e5;
+  const cutoffSites = Date.now() - CONFIG.MAX_AGE_DAYS_SITES * 864e5;
   const fresh = [], others = [];
   for (const it of items) {
+    // Країна компанії байдужа, аби могли взяти людину з України.
+    // До позначки «бачене»: той самий пост часто дублюється для кожної країни.
+    if (it.ats && !openToUkraine(it)) continue;
     const dk = dupKey(it);
     if (seen[it.id] || seen[dk]) continue;
     seen[it.id] = seen[dk] = Date.now();
-    // кар'єрні сторінки глобальних компаній: лише remote/Україна/Європа, без US/UK-only
-    if (it.ats && it.location) {
-      const loc = it.location.toLowerCase();
-      const okLoc = /ukrain|україн|kyiv|київ|lviv|львів|anywhere|europe|emea|cee|worldwide|global/.test(loc);
-      const foreign = /united states|\bus\b|usa|canada|united kingdom|\buk\b|germany|france|spain|india|brazil|mexico|new york|san francisco|california|texas|london/.test(loc);
-      if (!okLoc && (foreign || !/remote/.test(loc))) continue;
-    }
-    if (it.date && it.date.getTime() < cutoff) continue;
+    if (it.date && it.date.getTime() < (it.ats ? cutoffSites : cutoff)) continue;
     const r = evaluate(it);
     console.log(r.ok ? `  ${r.score}\t${it.title} | ${it.company}` : `  x ${r.reject}\t${it.title}`);
     if (r.reject === 'не QA') continue;
