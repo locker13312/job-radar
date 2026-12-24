@@ -49,8 +49,29 @@ const ADAPTERS = {
   }
 };
 
+// Himalayas: публічний API (himalayas.app/api), вакансії, відкриті для України, разом із worldwide.
+function parseHimalayas(json) {
+  return (json.jobs || []).map(j => {
+    const months = { annual: 12, monthly: 1 }[j.salaryPeriod || 'annual'];
+    const pay = months && j.currency === 'USD' && j.maxSalary
+      ? ` $${Math.round((j.minSalary || j.maxSalary) / months)}-${Math.round(j.maxSalary / months)}` : '';
+    return mk('himalayas', j.companyName, {
+      id: j.guid || j.applicationLink, title: j.title, location: 'remote, Ukraine', link: j.applicationLink,
+      text: strip(j.description || j.excerpt).slice(0, 5900) + pay,
+      date: j.pubDate ? j.pubDate * 1000 : null
+    });
+  });
+}
+
+async function fetchHimalayas() {
+  const base = 'https://himalayas.app/jobs/api/search?country=UA&sort=recent&q=';
+  const out = [];
+  for (const term of ['QA', 'test automation']) out.push(...parseHimalayas(await get(base + encodeURIComponent(term))));
+  return out;
+}
+
 async function fetchCompany(c) {
   return ADAPTERS[c.ats](c.slug, c.name);
 }
 
-module.exports = { ADAPTERS, fetchCompany };
+module.exports = { ADAPTERS, fetchCompany, fetchHimalayas, parseHimalayas };

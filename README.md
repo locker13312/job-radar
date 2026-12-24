@@ -22,7 +22,7 @@
 
 ## ✨ Що вміє
 
-- 📡 **Джерела:** DOU, Djinni, LinkedIn і кар'єрні сторінки ~40 компаній (PeopleForce, Greenhouse, Lever, Ashby, Workable, Recruitee, SmartRecruiters, Teamtailor, BambooHR).
+- 📡 **Джерела:** DOU, Djinni, LinkedIn, [Himalayas](https://himalayas.app) і кар'єрні сторінки ~45 компаній (PeopleForce, Greenhouse, Lever, Ashby, Workable, Recruitee, SmartRecruiters, Teamtailor, BambooHR).
 - ⚡ **Швидко:** перевірка кожні 5 хвилин з 8:00 до 22:00 за Києвом, кожна вакансія окремим повідомленням.
 - 🎯 **Оцінка релевантності:** бали за стек, домен, рівень і формат роботи. Найкращі збіги йдуть першими.
 - 💰 **Яку ставку називати:** розраховується з вилки вакансії або ринкових орієнтирів.

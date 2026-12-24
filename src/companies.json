@@ -188,5 +188,30 @@
   "name": "SafeRide Health",
   "ats": "bamboohr",
   "slug": "saferidehealth"
+ },
+ {
+  "name": "Cyberhaven",
+  "ats": "ashby",
+  "slug": "cyberhaven"
+ },
+ {
+  "name": "5Blue Software",
+  "ats": "ashby",
+  "slug": "5bluesoftware"
+ },
+ {
+  "name": "IdeaSoft",
+  "ats": "ashby",
+  "slug": "ideasoft"
+ },
+ {
+  "name": "INFUSE",
+  "ats": "greenhouse",
+  "slug": "infuse"
+ },
+ {
+  "name": "Oppizi",
+  "ats": "workable",
+  "slug": "oppizi"
  }
 ]

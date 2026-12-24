@@ -3,7 +3,7 @@
 // Стан (бачені вакансії, картки, черга дайджесту) зберігається в state/ і комітиться в репо.
 const fs = require('fs');
 const path = require('path');
-const { fetchCompany } = require('./ats');
+const { fetchCompany, fetchHimalayas } = require('./ats');
 const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
 const { flushQueue } = require('./sheet');
 const { STATE, P, h16, readJson, readText, writeJson, esc, tg, chatId, dupKey, saveCard } = require('./common');
@@ -52,6 +52,8 @@ async function main() {
   if (companies.length && Date.now() - Number(readText(ATS_LAST) || 0) > 55 * 60e3) {
     fs.writeFileSync(ATS_LAST, String(Date.now()) + '\n');
     let n = 0;
+    try { const got = await fetchHimalayas(); console.log(`Himalayas: ${got.length} jobs`); items.push(...got); }
+    catch (e) { console.warn('Himalayas failed: ' + e.message); }
     for (const c of companies) {
       try { const got = await fetchCompany(c); n += got.length; items.push(...got); }
       catch (e) { console.warn(`ATS ${c.name} (${c.ats}:${c.slug}) failed: ${e.message}`); }
