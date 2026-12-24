@@ -38,8 +38,10 @@ jobs:
             git add state
             if ! git diff --cached --quiet; then
               git commit -qm "state: $(date -u +%F' '%H:%M)"
-              git pull -q --rebase && git push -q || echo "push failed, will retry"
             fi
+            # тягнемо щоразу, щоб виправлення коду діяли одразу
+            if git pull -q --rebase; then git push -q || echo "push failed, will retry"
+            else git rebase --abort 2>/dev/null; echo "pull failed, will retry"; fi
             [ $SECONDS -lt $end ] || break
             # між перевірками слухаємо кнопки ⭐ і лайки (миттєва реакція)
             node src/listen.js 290 || sleep 290

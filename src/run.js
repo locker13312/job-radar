@@ -5,13 +5,14 @@
 const fs = require('fs');
 const path = require('path');
 const { fetchCompany, fetchBoards } = require('./ats');
-const { CONFIG, isQuiet, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, openToUkraine, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
+const { CONFIG, isQuiet, shortPlace, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, openToUkraine, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
 const { flushQueue } = require('./sheet');
 const { STATE, P, h16, readJson, readText, writeJson, esc, tg, chatId, dupKey, saveCard } = require('./common');
 
 const DRY = process.argv.includes('--dry');
 const DIGEST_EVERY_MIN = 55;
 const DIGEST_MAX = 15;
+const DIGEST_CHARS = 3500;   // ліміт повідомлення Telegram 4096
 
 async function fetchFeed(f) {
   const ua = f.type === 'linkedin'
@@ -108,56 +109,59 @@ async function main() {
   const chat = chatId();
   if (!DRY && !chat) console.warn('No chat yet: the user must send /start to the bot.');
   const quiet = isQuiet();
+  let failure = null;
   if (!DRY && chat) {
+    // Усі сильні збіги йдуть через чергу: якщо Telegram не відповість, вони дочекаються наступного запуску.
     const night = readJson(P.night, []);
-    const sendCard = async (card, silent) => {
-      const m = await tg('sendMessage', {
-        chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: silent,
-        text: card.text,
-        reply_markup: { inline_keyboard: [[{ text: '🚀 Подати зараз', url: card.link }], [{ text: '⭐ В таблицю', callback_data: 's:' + card.cid }]] }
-      });
-      if (cards[card.cid]) cards[card.cid].msg = m.message_id;
-    };
-    // 1) зранку — усе, що назбиралося вночі: один сигнал, далі картки без звуку
-    if (!quiet && night.length) {
-      await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: `🌅 <b>За ніч знайшов вакансій: ${night.length}</b>` });
-      while (night.length) {
-        try { await sendCard(night[0], true); }
-        catch (e) {
-          if (!/^Telegram /.test(e.message)) throw e;      // мережа: спробуємо наступного разу
-          console.warn('Night card skipped:', night[0].link, e.message);  // Telegram відхилив: не блокувати чергу
-        }
-        night.shift();
-        writeJson(P.night, night);   // якщо запуск обірветься, надіслані не повторяться
-        writeJson(P.cards, cards);
-      }
-    }
-    // сильні збіги — одразу, кожен окремо; вночі — в чергу до ранку
+    const waited = night.length;
     for (const it of fresh) {
       const cid = saveCard(cards, it, { rate: rateFor(it), channel: channelFor(it), why: 'бот, бал ' + it.eval.score + ': ' + it.eval.reasons.join(', '), single: true });
-      const card = { cid, link: it.link, text: formatMessage(it) + '\n\n✉️ <i>Супровідний лист — тапни, щоб скопіювати:</i>\n<pre>' + esc(coverLetter(it)) + '</pre>' };
-      if (quiet) night.push(card); else await sendCard(card, false);
+      night.push({ cid, link: it.link, text: formatMessage(it) + '\n\n✉️ <i>Супровідний лист — тапни, щоб скопіювати:</i>\n<pre>' + esc(coverLetter(it)) + '</pre>' });
     }
-    writeJson(P.night, night);
-    // 2) решта — одним дайджестом раз на годину
-    const due = Date.now() - Number(readText(P.digestLast) || 0) > DIGEST_EVERY_MIN * 60e3;
-    if (!quiet && pending.length && (due || pending.length >= DIGEST_MAX * 2)) {
-      for (let i = 0; i < pending.length; i += DIGEST_MAX) {
-        const part = pending.slice(i, i + DIGEST_MAX);
-        const head = i === 0 ? `🗂 <b>Інші нові QA-вакансії: ${pending.length}</b>\n<i>Слабші збіги. Тисни номер ⭐, щоб додати в таблицю.</i>\n` : '';
-        const body = part.map((p, j) => `\n<b>${i + j + 1}.</b> <a href="${esc(p.link)}">${esc(p.title)}</a>` +
-          (p.company ? `\n     ${esc(p.company)}${p.location ? ' · ' + esc(p.location) : ''}` : '') +
-          `\n     <i>${esc(p.note)}</i> · ${esc(p.src)}`).join('\n');
-        const kb = [];
-        part.forEach((p, j) => { if (j % 5 === 0) kb.push([]); kb[kb.length - 1].push({ text: `⭐ ${i + j + 1}`, callback_data: 's:' + p.cid }); });
-        await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: true, text: head + body, reply_markup: { inline_keyboard: kb } });
+    // Telegram відхилив саме це повідомлення: пропускаємо його, решта має піти. Помилка мережі йде далі.
+    const send = body => tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true, ...body })
+      .catch(e => { if (!/^Telegram /.test(e.message)) throw e; console.error('Message rejected:', e.message, body.text.slice(0, 200)); return null; });
+    try {
+      // 1) сильні збіги, кожен окремо. Те, що чекало з ночі: один сигнал, далі картки без звуку
+      if (!quiet && waited) await send({ text: `🌅 <b>Поки було тихо, знайшов вакансій: ${waited}</b>` });
+      for (let n = 0; !quiet && night.length; n++) {
+        const card = night[0];
+        const m = await send({
+          text: card.text, disable_notification: n < waited,
+          reply_markup: { inline_keyboard: [[{ text: '🚀 Подати зараз', url: card.link }], [{ text: '⭐ В таблицю', callback_data: 's:' + card.cid }]] }
+        });
+        if (m && cards[card.cid]) cards[card.cid].msg = m.message_id;
+        night.shift();
       }
-      pending.length = 0;
-      fs.writeFileSync(P.digestLast, String(Date.now()) + '\n');
-    }
+      // 2) решта — одним дайджестом раз на годину
+      const due = Date.now() - Number(readText(P.digestLast) || 0) > DIGEST_EVERY_MIN * 60e3;
+      if (!quiet && pending.length && (due || pending.length >= DIGEST_MAX * 2)) {
+        const total = pending.length;
+        for (let i = 0; pending.length;) {
+          let text = i === 0 ? `🗂 <b>Інші нові QA-вакансії: ${total}</b>\n<i>Слабші збіги. Тисни номер ⭐, щоб додати в таблицю.</i>\n` : '';
+          const kb = [];
+          let j = 0;
+          for (; j < DIGEST_MAX && j < pending.length; j++) {
+            const p = pending[j];
+            const row = `\n<b>${i + j + 1}.</b> <a href="${esc(p.link)}">${esc(p.title)}</a>` +
+              (p.company ? `\n     ${esc(p.company)}${p.location ? ' · ' + esc(shortPlace(p.location)) : ''}` : '') +
+              `\n     <i>${esc(p.note)}</i> · ${esc(p.src)}\n`;
+            if (j && text.length + row.length > DIGEST_CHARS) break;
+            text += row;
+            if (j % 5 === 0) kb.push([]);
+            kb[kb.length - 1].push({ text: `⭐ ${i + j + 1}`, callback_data: 's:' + p.cid });
+          }
+          await send({ text, disable_notification: true, reply_markup: { inline_keyboard: kb } });
+          pending.splice(0, j);
+          i += j;
+        }
+        fs.writeFileSync(P.digestLast, String(Date.now()) + '\n');
+      }
+    } catch (e) { failure = e; }   // стан усе одно зберігаємо, інакше ті самі вакансії прийдуть знову
+    writeJson(P.night, night);
   }
   if (!DRY && !quiet && chat && feedErrors === CONFIG.FEEDS.length) {
-    await tg('sendMessage', { chat_id: chat, text: '⚠️ Жодне джерело вакансій зараз не відповідає. Спробую пізніше.' });
+    await tg('sendMessage', { chat_id: chat, text: '⚠️ Жодне джерело вакансій зараз не відповідає. Спробую пізніше.' }).catch(e => { failure = e; });
   }
   writeJson(P.cards, cards);
   writeJson(P.pending, pending);
@@ -171,6 +175,7 @@ async function main() {
   }));
   if (lines.length) fs.appendFileSync(P.found, lines.join('\n') + '\n');
   writeJson(P.seen, seen);
+  if (failure) throw failure;
 }
 
 main().then(() => process.exit(0), e => { console.error(e); process.exit(1); });
