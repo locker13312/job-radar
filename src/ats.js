@@ -66,7 +66,12 @@ function parseHimalayas(json) {
 async function fetchHimalayas() {
   const base = 'https://himalayas.app/jobs/api/search?country=UA&sort=recent&q=';
   const out = [];
-  for (const term of ['QA', 'test automation']) out.push(...parseHimalayas(await get(base + encodeURIComponent(term))));
+  // без ключа ліміт низький (429), тому пауза, а невдалий запит не губить уже отримане
+  for (const term of ['QA', 'test automation']) {
+    try { out.push(...parseHimalayas(await get(base + encodeURIComponent(term)))); }
+    catch (e) { console.warn(`Himalayas "${term}" failed: ${e.message}`); }
+    await new Promise(r => setTimeout(r, 3000));
+  }
   return out;
 }
 
