@@ -11,6 +11,7 @@ const P = {
   blocked: path.join(STATE, 'blocked_companies.txt'),
   cards: path.join(STATE, 'cards.json'),
   pending: path.join(STATE, 'pending.json'),
+  night: path.join(STATE, 'night.json'),
   starred: path.join(STATE, 'starred.jsonl'),
   offset: path.join(STATE, 'tg_offset.txt'),
   digestLast: path.join(STATE, 'digest_last.txt')

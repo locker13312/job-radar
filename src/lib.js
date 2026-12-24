@@ -13,7 +13,7 @@ const CONFIG = {
   MAX_AGE_DAYS: 3,       // старіші вакансії ігнорувати
   MAX_AGE_DAYS_SITES: 45, // сайти компаній і світові сайти: вакансії там висять довше
   MIN_SALARY: 1650,      // якщо вилка вказана і її верх нижчий, відсіяти
-  WORK_HOURS: [8, 22],   // о котрій годині (Київ) бот працює
+  WORK_HOURS: [8, 22],   // коли (Київ) слати в Telegram; решту доби бот лише збирає
   SHEET_JOBS: 'Вакансії',
   SHEET_SEEN: '_bot_seen'
 };
@@ -289,4 +289,10 @@ function coverLetter(it) {
     'Happy to jump on a short call. Illia Lytvynenko';
 }
 
-module.exports = { openToUkraine, isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
+/** Нічна тиша: вакансії збираємо, але в Telegram не шлемо. */
+function isQuiet(now) {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(now || new Date()));
+  return h < CONFIG.WORK_HOURS[0] || h >= CONFIG.WORK_HOURS[1];
+}
+
+module.exports = { isQuiet, openToUkraine, isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
