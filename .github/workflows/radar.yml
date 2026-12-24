@@ -1,6 +1,6 @@
 name: job-radar
 # Бот працює "ланцюжком": один запуск крутиться ~5 год 40 хв, перевіряє вакансії кожні 5 хв, а між перевірками слухає кнопки
-# (8:00–22:00 за Києвом), а наприкінці запускає сам себе. Cron нижче лише підстраховка,
+# (цілодобово; у Telegram пише 8:00–22:00 за Києвом), а наприкінці запускає сам себе. Cron нижче лише підстраховка,
 # якщо ланцюжок колись обірветься. Репо публічне, тож хвилини Actions безкоштовні.
 on:
   schedule:
@@ -33,14 +33,12 @@ jobs:
           # приватний репо: лише одна перевірка, щоб не з'їсти ліміт хвилин
           if [ "$PRIVATE" = "true" ]; then end=1; fi
           while true; do
-            h=$(TZ=Europe/Kyiv date +%-H)
-            if [ "$h" -ge 8 ] && [ "$h" -lt 22 ]; then
-              node src/run.js || echo "run failed, will retry"
-              git add state
-              if ! git diff --cached --quiet; then
-                git commit -qm "state: $(date -u +%F' '%H:%M)"
-                git pull -q --rebase && git push -q || echo "push failed, will retry"
-              fi
+            # цілодобово; вночі run.js лише збирає, а надсилає після 8:00 за Києвом
+            node src/run.js || echo "run failed, will retry"
+            git add state
+            if ! git diff --cached --quiet; then
+              git commit -qm "state: $(date -u +%F' '%H:%M)"
+              git pull -q --rebase && git push -q || echo "push failed, will retry"
             fi
             [ $SECONDS -lt $end ] || break
             # між перевірками слухаємо кнопки ⭐ і лайки (миттєва реакція)

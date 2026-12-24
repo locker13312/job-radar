@@ -1,10 +1,11 @@
 // Job Radar: тягне вакансії з DOU, Djinni, LinkedIn і сайтів компаній, оцінює і шле в Telegram.
 // Сильні збіги (бал 5+) приходять одразу окремими картками, решта — дайджестом раз на годину.
-// Стан (бачені вакансії, картки, черга дайджесту) зберігається в state/ і комітиться в репо.
+// Вночі (поза WORK_HOURS) лише збирає: сильні збіги чекають у state/night.json до ранку.
+// Стан (бачені вакансії, картки, черги) зберігається в state/ і комітиться в репо.
 const fs = require('fs');
 const path = require('path');
 const { fetchCompany, fetchBoards } = require('./ats');
-const { CONFIG, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, openToUkraine, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
+const { CONFIG, isQuiet, parseRss, parseLinkedIn, evaluate, formatMessage, channelFor, openToUkraine, coverLetter, rateFor, friendlyNote, isAgency } = require('./lib');
 const { flushQueue } = require('./sheet');
 const { STATE, P, h16, readJson, readText, writeJson, esc, tg, chatId, dupKey, saveCard } = require('./common');
 
@@ -106,20 +107,41 @@ async function main() {
 
   const chat = chatId();
   if (!DRY && !chat) console.warn('No chat yet: the user must send /start to the bot.');
+  const quiet = isQuiet();
   if (!DRY && chat) {
-    // 1) сильні збіги — одразу, кожен окремо
+    const night = readJson(P.night, []);
+    const sendCard = async (card, silent) => {
+      const m = await tg('sendMessage', {
+        chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: silent,
+        text: card.text,
+        reply_markup: { inline_keyboard: [[{ text: '🚀 Подати зараз', url: card.link }], [{ text: '⭐ В таблицю', callback_data: 's:' + card.cid }]] }
+      });
+      if (cards[card.cid]) cards[card.cid].msg = m.message_id;
+    };
+    // 1) зранку — усе, що назбиралося вночі: один сигнал, далі картки без звуку
+    if (!quiet && night.length) {
+      await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: `🌅 <b>За ніч знайшов вакансій: ${night.length}</b>` });
+      while (night.length) {
+        try { await sendCard(night[0], true); }
+        catch (e) {
+          if (!/^Telegram /.test(e.message)) throw e;      // мережа: спробуємо наступного разу
+          console.warn('Night card skipped:', night[0].link, e.message);  // Telegram відхилив: не блокувати чергу
+        }
+        night.shift();
+        writeJson(P.night, night);   // якщо запуск обірветься, надіслані не повторяться
+        writeJson(P.cards, cards);
+      }
+    }
+    // сильні збіги — одразу, кожен окремо; вночі — в чергу до ранку
     for (const it of fresh) {
       const cid = saveCard(cards, it, { rate: rateFor(it), channel: channelFor(it), why: 'бот, бал ' + it.eval.score + ': ' + it.eval.reasons.join(', '), single: true });
-      const m = await tg('sendMessage', {
-        chat_id: chat, parse_mode: 'HTML', disable_web_page_preview: true,
-        text: formatMessage(it) + '\n\n✉️ <i>Супровідний лист — тапни, щоб скопіювати:</i>\n<pre>' + esc(coverLetter(it)) + '</pre>',
-        reply_markup: { inline_keyboard: [[{ text: '🚀 Подати зараз', url: it.link }], [{ text: '⭐ В таблицю', callback_data: 's:' + cid }]] }
-      });
-      cards[cid].msg = m.message_id;
+      const card = { cid, link: it.link, text: formatMessage(it) + '\n\n✉️ <i>Супровідний лист — тапни, щоб скопіювати:</i>\n<pre>' + esc(coverLetter(it)) + '</pre>' };
+      if (quiet) night.push(card); else await sendCard(card, false);
     }
+    writeJson(P.night, night);
     // 2) решта — одним дайджестом раз на годину
     const due = Date.now() - Number(readText(P.digestLast) || 0) > DIGEST_EVERY_MIN * 60e3;
-    if (pending.length && (due || pending.length >= DIGEST_MAX * 2)) {
+    if (!quiet && pending.length && (due || pending.length >= DIGEST_MAX * 2)) {
       for (let i = 0; i < pending.length; i += DIGEST_MAX) {
         const part = pending.slice(i, i + DIGEST_MAX);
         const head = i === 0 ? `🗂 <b>Інші нові QA-вакансії: ${pending.length}</b>\n<i>Слабші збіги. Тисни номер ⭐, щоб додати в таблицю.</i>\n` : '';
@@ -134,7 +156,7 @@ async function main() {
       fs.writeFileSync(P.digestLast, String(Date.now()) + '\n');
     }
   }
-  if (!DRY && chat && feedErrors === CONFIG.FEEDS.length) {
+  if (!DRY && !quiet && chat && feedErrors === CONFIG.FEEDS.length) {
     await tg('sendMessage', { chat_id: chat, text: '⚠️ Жодне джерело вакансій зараз не відповідає. Спробую пізніше.' });
   }
   writeJson(P.cards, cards);
