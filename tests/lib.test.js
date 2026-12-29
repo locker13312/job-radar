@@ -99,3 +99,19 @@ test('healthcare means the product domain, not medical insurance in benefits', (
   assert.ok(isHealthcare('Тестування медичної платформи для клінік'));
   assert.ok(isHealthcare('HIPAA, EHR integrations'));
 });
+
+test('drops non-software quality roles', () => {
+  const { isSoftwareQA } = require('../src/lib');
+  assert.equal(evaluate(job({ title: 'Quality Assurance Officer', text: 'ISO 9001 audits at our laboratory' })).reject, 'не QA');
+  assert.equal(evaluate(job({ title: 'Food Safety Quality Area Manager' })).reject, 'не QA');
+  assert.ok(!isSoftwareQA({ title: 'EU Sellers Quality Assurance Manager', text: '' }));
+  assert.ok(isSoftwareQA({ title: 'QA Engineer', text: 'web app' }));
+  assert.ok(isSoftwareQA({ title: 'Quality Engineer', text: 'Playwright tests for our SaaS platform' }));
+});
+
+test('office-only title beats the word remote in the text', () => {
+  const r = evaluate(job({ title: 'QA Engineer (Moldova Office Only)', location: '', text: 'remote friendly culture, Playwright' }));
+  assert.equal(r.reject, 'локація');
+  const kyiv = evaluate(job({ title: 'QA Engineer, office only', location: 'Київ', text: 'Playwright' }));
+  assert.ok(kyiv.ok && !kyiv.remote);
+});

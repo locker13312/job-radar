@@ -137,9 +137,24 @@ function isAgency(company) {
   return /recruit|agency|staffing|talent|hr\b|headhunt|кадров|рекрут/i.test(company || '');
 }
 
+// «Quality» поза ІТ: харчова безпека, виробництво, склад, підтримка, аудит. Таке взагалі не показуємо.
+var NON_SOFTWARE_QA = /food|safety|forklift|manufactur|warehouse|factory|plant\b|\bcmf\b|hardware quality|supplier|process quality|laborator|\blab\b|clinical quality|regulatory|officer|inspector|auditor|\bqc\b|quality control|sellers? quality|support excellence|quality performance|quality of service|data scientist|product owner|call quality|customer quality|quality coach|growth marketing|construction|welding|pharmaceutical quality|gmp\b|iso\s?9001/i;
+var SOFTWARE_HINT = /software|web|mobile|\bapp\b|\bapi\b|automation|test cases?|bug|jira|selenium|playwright|cypress|regression|frontend|backend|saas|platform|ci\/cd|програмн/i;
+
+function isSoftwareQA(it) {
+  var title = String(it.title || '');
+  if (NON_SOFTWARE_QA.test(title)) return false;
+  if (/\b(qa|aqa|sdet|test|tester|testing)\b|тестувальник|тестуванн/i.test(title)) return true;
+  return SOFTWARE_HINT.test(title + ' ' + (it.text || '')) && !NON_SOFTWARE_QA.test(it.text || '');
+}
+
+// «Office only», «on-site» у назві чи локації перекриває слово remote десь у тексті.
+var OFFICE_ONLY = /office[- ]only|on[- ]?site( only)?|in[- ]office|onsite|on site|work from (the )?office|тільки офіс|лише офіс/i;
+
 function evaluate(it) {
   var title = it.title, all = title + ' ' + it.location + ' ' + it.text;
   if (!RX.qaTitle.test(title)) return { ok: false, reject: 'не QA' };
+  if (!isSoftwareQA(it)) return { ok: false, reject: 'не QA' };
   if (RX.nonQaRole.test(title)) return { ok: false, reject: 'не та роль' };
   var lvl = levelOf(title);
   if (lvl && !RX.middle.test(title)) return { ok: false, reject: lvl };
@@ -148,7 +163,9 @@ function evaluate(it) {
   var years = requiredYears(it.text);
   if (years >= 5) return { ok: false, reject: years + '+ р.' };
 
-  var isRemote = RX.remote.test(it.location + ' ' + title) || RX.remote.test(it.text);
+  var officeOnly = OFFICE_ONLY.test(title + ' ' + (it.location || ''));
+  var isRemote = !officeOnly && (RX.remote.test(it.location + ' ' + title) || RX.remote.test(it.text));
+  if (officeOnly && !RX.kyiv.test(title + ' ' + it.location)) return { ok: false, reject: 'локація' };
   var isKyiv = RX.kyiv.test(it.location + ' ' + it.text);
   var onsite = /\b(office|on[- ]?site|onsite)\b|офіс|в офісі/i.test(it.location + ' ' + it.text);
   var elsewhere = RX.otherCity.test(it.location + ' ' + title + ' ' + it.text);
@@ -304,4 +321,4 @@ function isQuiet(now) {
   return h < CONFIG.WORK_HOURS[0] || h >= CONFIG.WORK_HOURS[1];
 }
 
-module.exports = { isQuiet, shortPlace, openToUkraine, isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
+module.exports = { isSoftwareQA, isQuiet, shortPlace, openToUkraine, isHealthcare, isAgency, levelOf, friendlyNote, parseLinkedIn, rateFor, coverLetter, CONFIG, parseRss, evaluate, requiredYears, parseSalary, formatMessage, channelFor };
