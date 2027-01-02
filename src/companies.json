@@ -483,5 +483,305 @@
   "name": "Ataccama",
   "ats": "lever",
   "slug": "ataccama"
+ },
+ {
+  "name": "Mattermost",
+  "ats": "greenhouse",
+  "slug": "mattermost"
+ },
+ {
+  "name": "Docker",
+  "ats": "ashby",
+  "slug": "docker"
+ },
+ {
+  "name": "Vercel",
+  "ats": "greenhouse",
+  "slug": "vercel"
+ },
+ {
+  "name": "Netlify",
+  "ats": "greenhouse",
+  "slug": "netlify"
+ },
+ {
+  "name": "Linear",
+  "ats": "ashby",
+  "slug": "linear"
+ },
+ {
+  "name": "Wise",
+  "ats": "greenhouse",
+  "slug": "wise"
+ },
+ {
+  "name": "Nord Security",
+  "ats": "ashby",
+  "slug": "nord-security"
+ },
+ {
+  "name": "Contentful",
+  "ats": "greenhouse",
+  "slug": "contentful"
+ },
+ {
+  "name": "Toptal",
+  "ats": "lever",
+  "slug": "toptal"
+ },
+ {
+  "name": "mabl",
+  "ats": "greenhouse",
+  "slug": "mabl"
+ },
+ {
+  "name": "Sauce Labs",
+  "ats": "greenhouse",
+  "slug": "saucelabs"
+ },
+ {
+  "name": "Checkly",
+  "ats": "ashby",
+  "slug": "checkly"
+ },
+ {
+  "name": "SmartBear",
+  "ats": "greenhouse",
+  "slug": "smartbear"
+ },
+ {
+  "name": "Kong",
+  "ats": "ashby",
+  "slug": "kong"
+ },
+ {
+  "name": "Oyster",
+  "ats": "ashby",
+  "slug": "oyster"
+ },
+ {
+  "name": "Ghost",
+  "ats": "greenhouse",
+  "slug": "ghost"
+ },
+ {
+  "name": "Snyk",
+  "ats": "ashby",
+  "slug": "snyk"
+ },
+ {
+  "name": "1Password",
+  "ats": "ashby",
+  "slug": "1password"
+ },
+ {
+  "name": "Proton",
+  "ats": "greenhouse",
+  "slug": "proton"
+ },
+ {
+  "name": "Bitpanda",
+  "ats": "greenhouse",
+  "slug": "bitpanda"
+ },
+ {
+  "name": "N26",
+  "ats": "greenhouse",
+  "slug": "n26"
+ },
+ {
+  "name": "Bitwarden",
+  "ats": "greenhouse",
+  "slug": "bitwarden"
+ },
+ {
+  "name": "Hugging Face",
+  "ats": "workable",
+  "slug": "huggingface"
+ },
+ {
+  "name": "Synthesia",
+  "ats": "ashby",
+  "slug": "synthesia"
+ },
+ {
+  "name": "Sword Health",
+  "ats": "greenhouse",
+  "slug": "swordhealth"
+ },
+ {
+  "name": "Pleo",
+  "ats": "ashby",
+  "slug": "pleo"
+ },
+ {
+  "name": "Paddle",
+  "ats": "ashby",
+  "slug": "paddle"
+ },
+ {
+  "name": "GetYourGuide",
+  "ats": "ashby",
+  "slug": "getyourguide"
+ },
+ {
+  "name": "Wrike",
+  "ats": "greenhouse",
+  "slug": "wrike"
+ },
+ {
+  "name": "Fireblocks",
+  "ats": "greenhouse",
+  "slug": "fireblocks"
+ },
+ {
+  "name": "Remofirst",
+  "ats": "workable",
+  "slug": "remofirst"
+ },
+ {
+  "name": "Monzo",
+  "ats": "greenhouse",
+  "slug": "monzo"
+ },
+ {
+  "name": "Algolia",
+  "ats": "greenhouse",
+  "slug": "algolia"
+ },
+ {
+  "name": "Qonto",
+  "ats": "ashby",
+  "slug": "qonto"
+ },
+ {
+  "name": "Gorgias",
+  "ats": "ashby",
+  "slug": "gorgias"
+ },
+ {
+  "name": "Ledger",
+  "ats": "ashby",
+  "slug": "ledger"
+ },
+ {
+  "name": "Malt",
+  "ats": "lever",
+  "slug": "malt"
+ },
+ {
+  "name": "Agicap",
+  "ats": "lever",
+  "slug": "agicap"
+ },
+ {
+  "name": "Mirakl",
+  "ats": "greenhouse",
+  "slug": "mirakl"
+ },
+ {
+  "name": "Contentsquare",
+  "ats": "lever",
+  "slug": "contentsquare"
+ },
+ {
+  "name": "Back Market",
+  "ats": "ashby",
+  "slug": "backmarket"
+ },
+ {
+  "name": "Veriff",
+  "ats": "greenhouse",
+  "slug": "veriff"
+ },
+ {
+  "name": "Glia",
+  "ats": "ashby",
+  "slug": "glia"
+ },
+ {
+  "name": "DeepL",
+  "ats": "ashby",
+  "slug": "deepl"
+ },
+ {
+  "name": "Raisin",
+  "ats": "greenhouse",
+  "slug": "raisin"
+ },
+ {
+  "name": "Babbel",
+  "ats": "ashby",
+  "slug": "babbel"
+ },
+ {
+  "name": "trivago",
+  "ats": "greenhouse",
+  "slug": "trivago"
+ },
+ {
+  "name": "Rohlik",
+  "ats": "ashby",
+  "slug": "rohlik"
+ },
+ {
+  "name": "Grover",
+  "ats": "greenhouse",
+  "slug": "grover"
+ },
+ {
+  "name": "Mentimeter",
+  "ats": "greenhouse",
+  "slug": "mentimeter"
+ },
+ {
+  "name": "Tide",
+  "ats": "greenhouse",
+  "slug": "tide"
+ },
+ {
+  "name": "Cleo",
+  "ats": "greenhouse",
+  "slug": "cleo"
+ },
+ {
+  "name": "Moneybox",
+  "ats": "ashby",
+  "slug": "moneybox"
+ },
+ {
+  "name": "Marshmallow",
+  "ats": "ashby",
+  "slug": "marshmallow"
+ },
+ {
+  "name": "Multiverse",
+  "ats": "ashby",
+  "slug": "multiverse"
+ },
+ {
+  "name": "Apollo",
+  "ats": "ashby",
+  "slug": "apollo"
+ },
+ {
+  "name": "Mollie",
+  "ats": "ashby",
+  "slug": "mollie"
+ },
+ {
+  "name": "Bitvavo",
+  "ats": "ashby",
+  "slug": "bitvavo"
+ },
+ {
+  "name": "Hinge Health",
+  "ats": "ashby",
+  "slug": "hinge-health"
+ },
+ {
+  "name": "Alan",
+  "ats": "ashby",
+  "slug": "alan"
  }
 ]
